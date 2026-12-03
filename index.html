@@ -406,19 +406,45 @@ function initTokenClient(){
   tokenClient = google.accounts.oauth2.initTokenClient({
     client_id: cfg.clientId, scope: SCOPES,
     callback: (t)=>{
-      if (t.error){ toast("Sign-in error: "+t.error); return; }
+      signingIn = false;
+      if (t.error){ authFailed(t.error); return; }
       token = { access_token: t.access_token, exp: Date.now() + (t.expires_in - 90) * 1000 };
       localStorage.setItem("z1tok", JSON.stringify(token));
       localStorage.setItem("z1auth", "1");
-      start();
-    }
+      disarmTapSignIn();
+      // Already inside the app (token refresh): don't rebuild the screen, just sync.
+      if (document.querySelector("#scr-app.active") && cfg.sheetId){ setStatus("Syncing…"); loadData(); }
+      else start();
+    },
+    error_callback: (e)=>{ signingIn = false; authFailed(e && e.type); }
   });
 }
+let signingIn = false;
 function signIn(force){
   if (!tokenClient){ toast("Google script still loading — try again"); return; }
+  if (signingIn && !force) return;           // avoid stacking several Google pop-ups
+  signingIn = true;
+  setTimeout(()=>{ signingIn = false; }, 15000);
   const first = !localStorage.getItem("z1auth");
   tokenClient.requestAccessToken({ prompt: (force || first) ? "select_account" : "" });
 }
+function authFailed(why){
+  const msg = why === "popup_failed_to_open" ? "Pop-up blocked — tap here to sign in"
+            : why === "popup_closed" ? "Sign-in closed — tap here to try again"
+            : "Sign-in failed (" + (why||"unknown") + ") — tap here to retry";
+  if (document.querySelector("#scr-app.active")){ setStatus("⚠ " + msg + " (your entries are kept on this phone)", true); armTapSignIn(); }
+  else toast(msg);
+}
+// Tap-to-sign-in: uses "click" (counts as a user gesture on iPhone + Android, pointerdown does not on iOS)
+// and stays armed until sign-in actually succeeds, instead of firing only once.
+let tapArmed = false;
+function tapSignIn(){ if (!tokenValid()) signIn(); else disarmTapSignIn(); }
+function armTapSignIn(){ if (tapArmed) return; tapArmed = true; document.addEventListener("click", tapSignIn, true); }
+function disarmTapSignIn(){ tapArmed = false; document.removeEventListener("click", tapSignIn, true); }
+// Refresh early: if the token has <5 min left, renew it on the next tap so it never dies mid-save.
+document.addEventListener("click", ()=>{
+  if (token && tokenValid() && token.exp - Date.now() < 5*60*1000 && !signingIn) signIn();
+}, true);
 function switchAccount(){
   dlg.close();
   token = null; localStorage.removeItem("z1tok");
@@ -469,9 +495,8 @@ function start(){
   switchTab(curTab);
   if (tokenValid()) loadData();
   else {
-    setStatus("Viewing saved data — tap anywhere to sign in", true);
-    const once = ()=>{ document.removeEventListener("pointerdown", once, true); if (!tokenValid()) signIn(); };
-    document.addEventListener("pointerdown", once, true);
+    setStatus("Offline copy — tap anywhere to sign in (edits are kept)", true);
+    armTapSignIn();
   }
 }
 function hydrateFromCache(){
@@ -516,7 +541,7 @@ async function api(url, opts){
   const r = await fetch(url, opts);
   if (r.status === 401){
     token = null; localStorage.removeItem("z1tok");
-    if (document.querySelector("#scr-app.active")) setStatus("⚠ Session refresh needed — tap here", true);
+    if (document.querySelector("#scr-app.active")){ setStatus("⚠ Session expired — tap anywhere to sign in (edits are kept)", true); armTapSignIn(); }
     else showScreen("scr-signin");
     throw new Error("Session expired — sign in again");
   }
@@ -607,7 +632,12 @@ async function loadData(){
     const idx = rowsCache.findIndex(r => (r[0]||"") === t);
     if (idx >= 0){ sheetRowIndex = idx + 2; today = parseRow(rowsCache[idx]); }
     else { sheetRowIndex = null; today = blankDay(); }
-    localStorage.setItem("z1draft-" + t, JSON.stringify(today));
+    const pend = localStorage.getItem("z1pending-" + t) && localStorage.getItem("z1draft-" + t);
+    if (pend){
+      // Edits made while signed out: keep them and push them to the Sheet now.
+      today = JSON.parse(pend);
+      await saveToday();
+    } else localStorage.setItem("z1draft-" + t, JSON.stringify(today));
     await loadTargets();
     try{ localStorage.setItem("z1cache", JSON.stringify({ headers, rowsCache, targets, targetRows })); }catch(e){}
     renderToday(); if (curTab === "dash") renderDash();
@@ -664,17 +694,24 @@ async function saveToday(){
     rowsCache.push(row);
   }
   localStorage.setItem("z1draft-" + todayStr(), JSON.stringify(today));
+  localStorage.removeItem("z1pending-" + todayStr());
   setStatus("Saved ✓");
   setTimeout(()=>{ if ($("#status").textContent === "Saved ✓") setStatus(""); }, 2000);
 }
 function flushSave(immediate){
   clearTimeout(saveTimer);
-  if (!tokenValid()){ setStatus("Signing in…", true); signIn(); return; }
+  if (!tokenValid()){
+    setStatus("Saved on this phone — tap anywhere to sign in and sync", true);
+    armTapSignIn();
+    if (immediate) signIn();
+    return;
+  }
   const run = ()=> saveToday().catch(e=> setStatus("⚠ " + e.message + " — tap to retry", true));
   if (immediate) run(); else saveTimer = setTimeout(run, 900);
 }
 function markDirty(){
   localStorage.setItem("z1draft-" + todayStr(), JSON.stringify(today));
+  localStorage.setItem("z1pending-" + todayStr(), "1");
   setStatus("Saving…");
   flushSave(false);
 }
