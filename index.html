@@ -191,6 +191,8 @@
   .sdot.s4{background:var(--green)} .sdot.s5{background:var(--pink)}
   .gseg button{padding:5px 14px; font-size:11px}
   .g2{display:grid; grid-template-columns:1fr 1fr; gap:8px} .g3{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+  .g2 > div, .g3 > div{min-width:0} .g2 input, .g3 input{min-width:0}
+  @media (max-width:360px){ .g2{grid-template-columns:1fr} }
   .dh{font-size:15px; margin:0 0 4px; color:var(--tx)}
   .seg.sm button{padding:8px 2px; font-size:12px}
   .crow{display:flex; gap:10px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.05); font-size:13px; align-items:baseline}
