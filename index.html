@@ -100,7 +100,7 @@
   .tgt-edit input{flex:1}
   .tgt-edit .btn{flex:0 0 auto}
   /* desktop: same single-column stack as mobile — avoids column-packing gaps entirely */
-  #tab-today, #tab-dash{display:block}
+  #tab-today, #tab-gate, #tab-dash{display:block}
   @media (min-width:900px){
     .wrap{max-width:640px}
   }
@@ -136,6 +136,47 @@
     border:1px solid var(--border); color:var(--tx); padding:10px 16px; border-radius:10px; font-size:14px;
     opacity:0; transition:opacity .25s; pointer-events:none; max-width:90vw; z-index:99}
   .toast.show{opacity:1}
+  /* AIR 1 (GATE) */
+  .gmain{flex:1; min-width:0}
+  .gmain label{display:block}
+  .gsub{font-size:11.5px; color:var(--mut); margin-top:3px; line-height:1.45}
+  .tag{display:inline-block; font-size:9.5px; font-weight:800; padding:1px 7px; border-radius:999px; letter-spacing:.03em; vertical-align:1px; text-decoration:none}
+  .tag.cs{background:rgba(124,196,255,.14); color:var(--blue)}
+  .tag.da{background:rgba(255,158,196,.14); color:var(--pink)}
+  .tag.both{background:rgba(255,224,102,.14); color:var(--yellow)}
+  .bar{flex:1; height:7px; background:#20283a; border-radius:99px; overflow:hidden}
+  .bar i{display:block; height:100%; background:linear-gradient(90deg,#86e88f,#7cc4ff); border-radius:99px}
+  .bar i.y{background:linear-gradient(90deg,#ffe066,#86e88f)} .bar i.p{background:linear-gradient(90deg,#ff9ec4,#7cc4ff)}
+  .ghead{display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:12px}
+  .gbig{font-size:32px; font-weight:800; letter-spacing:-.02em; line-height:1}
+  .gbig2{font-size:20px; font-weight:800; text-align:right}
+  .gright{text-align:right}
+  .gline{display:flex; align-items:center; gap:10px; margin-top:8px; font-size:12px}
+  .gline span{width:42px; color:var(--mut); font-weight:700}
+  .gline b{min-width:74px; text-align:right; font-size:12px}
+  .gnext{margin-top:12px; padding:11px 13px; border-radius:11px; background:rgba(134,232,143,.08); border:1px solid rgba(134,232,143,.25);
+    font-size:14px; font-weight:700; cursor:pointer}
+  .gnext span{color:var(--mut); font-weight:600; font-size:12px}
+  .gnext.ok{cursor:default; color:var(--green)}
+  .gbadges{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px}
+  .gnote{font-size:12px; color:var(--yellow); margin-bottom:6px}
+  .gstrip{font-size:13px; color:var(--mut); background:rgba(255,255,255,.03); border:1px solid var(--border); border-radius:12px;
+    padding:10px 13px; margin-bottom:14px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .gstrip b{color:var(--tx)}
+  details.card > summary{list-style:none; margin:0; display:flex; justify-content:space-between; align-items:center; gap:8px}
+  details.card > summary::-webkit-details-marker{display:none}
+  details.card[open] > summary{margin-bottom:12px}
+  .subj{padding:10px 0 9px; border-bottom:1px solid rgba(255,255,255,.055); cursor:pointer}
+  .subj-top{display:flex; justify-content:space-between; font-size:14px; margin-bottom:7px}
+  .subj-top b{font-size:12px; color:var(--mut)}
+  .trow{padding-left:6px}
+  .sdot{width:9px; height:9px; min-width:9px; border-radius:50%; background:var(--mut2)}
+  .sdot.s1{background:var(--blue)} .sdot.s2{background:var(--yellow)} .sdot.s3{background:#c9a7ff}
+  .sdot.s4{background:var(--green)} .sdot.s5{background:var(--pink)}
+  .gseg button{padding:5px 14px; font-size:11px}
+  .g2{display:grid; grid-template-columns:1fr 1fr; gap:8px} .g3{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+  .dh{font-size:15px; margin:0 0 4px; color:var(--tx)}
+  .seg.sm button{padding:8px 2px; font-size:12px}
 </style>
 </head>
 <body>
@@ -194,6 +235,7 @@
 
     <!-- TODAY TAB -->
     <div id="tab-today">
+      <div class="gstrip" id="g-strip" style="display:none" onclick="switchTab('gate')"></div>
       <div class="card c-green">
         <h2><span>Daily Discipline Checklist</span> <span class="pill" id="pct">0/0</span> <span class="pill" id="editHabitsBtn" style="cursor:pointer; display:none; background:rgba(124,196,255,.14); color:var(--blue)" onclick="openEditHabits()">✏️ Edit</span></h2>
         <div id="habits"></div>
@@ -229,6 +271,59 @@
           <button onclick="setEnergy('Low')">Low</button>
         </div>
       </div>
+    </div>
+
+    <!-- AIR 1 (GATE 2027) TAB -->
+    <div id="tab-gate" style="display:none">
+      <div class="card c-green" id="g-head"></div>
+
+      <div class="card">
+        <h2><span>Today's Mission</span> <span class="pill" id="g-mpill">—</span></h2>
+        <div id="g-mission"></div>
+        <div class="btns">
+          <button class="btn" onclick="gSchedule()">📅 Fit into my day</button>
+          <button class="btn ghost" onclick="gRebuild()">↻ Rebuild</button>
+        </div>
+      </div>
+
+      <details class="card c-blue" id="g-syl-d" ontoggle="gateRender()">
+        <summary><h2 style="margin:0"><span>Syllabus</span></h2><span class="pill" id="g-spill"></span></summary>
+        <div class="seg gseg" id="g-paper" style="margin-bottom:10px"><button data-v="CS" onclick="gSetPaper('CS')">GATE CS</button><button data-v="DA" onclick="gSetPaper('DA')">GATE DA</button></div>
+        <div id="g-syl"></div>
+      </details>
+
+      <details class="card c-red" id="g-mocks-d" ontoggle="gateRender()">
+        <summary><h2 style="margin:0"><span>Mock Tests</span></h2><span class="pill" style="background:rgba(124,196,255,.14); color:var(--blue)" onclick="event.preventDefault(); gOpenMock()">＋ Add</span></summary>
+        <div id="g-mocks"></div>
+      </details>
+
+      <details class="card c-yellow" id="g-week-d" ontoggle="gateRender()">
+        <summary><h2 style="margin:0"><span>Weekly Report</span></h2><span class="pill" id="g-wpill"></span></summary>
+        <div id="g-week"></div>
+      </details>
+
+      <details class="card c-blue">
+        <summary><h2 style="margin:0"><span>Coach</span></h2></summary>
+        <div class="note" style="margin-bottom:8px">Sends Claude a brief with your real numbers (hours, accuracy, weak topics, mocks, today's mission) plus your question. Free, no API key in the app.</div>
+        <textarea id="g-q" rows="2" placeholder="e.g. Teach eigenvalues from zero · Quiz me on deadlock · Analyse my week"></textarea>
+        <div class="btns"><button class="btn" onclick="gCoach()">Brief Claude ↗</button></div>
+      </details>
+
+      <details class="card">
+        <summary><h2 style="margin:0"><span>AIR 1 settings</span></h2></summary>
+        <div class="g2">
+          <div><label class="f">CS exam date</label><input type="date" id="g-set-cs"></div>
+          <div><label class="f">DA exam date</label><input type="date" id="g-set-da"></div>
+        </div>
+        <label class="f">Exam dates are</label>
+        <div class="seg sm" id="g-set-conf"><button data-v="no" onclick="gSegPick(this)">Estimated</button><button data-v="yes" onclick="gSegPick(this)">Officially confirmed</button></div>
+        <div class="g2">
+          <div><label class="f">Study hours / day</label><input type="number" id="g-set-hrs" inputmode="decimal" min="1" max="16" step="0.5"></div>
+          <div><label class="f">Study window</label><input type="text" id="g-set-win" placeholder="06:00-23:00"></div>
+        </div>
+        <div class="btns"><button class="btn ghost" onclick="gateLoad(true)">↻ Sync</button><button class="btn" onclick="gSaveSettings()">Save</button></div>
+        <div class="note" style="margin-top:10px">Data lives in your Growth Log sheet: tabs <b>GATE Syllabus · GATE Log · GATE Mocks · GATE Settings</b>. Add or edit topics directly in <b>GATE Syllabus</b> — the app adapts. Topics are seeded from the official GATE CS &amp; DA syllabus (2025–26); check them against the GATE 2027 brochure when it's out.</div>
+      </details>
     </div>
 
     <!-- DASHBOARD TAB -->
@@ -324,6 +419,60 @@
     </div>
   </dialog>
 
+  <!-- AIR 1: log a study session -->
+  <dialog id="dlgGate">
+    <h2 class="dh" id="gd-title">Log session</h2>
+    <div class="gsub" id="gd-sub"></div>
+    <label class="f">Session</label>
+    <div class="seg sm" id="gd-type"><button data-v="Learn" onclick="gSegPick(this)">Learn</button><button data-v="Practice" onclick="gSegPick(this)">Practice</button><button data-v="Revise" onclick="gSegPick(this)">Revise</button><button data-v="Test" onclick="gSegPick(this)">Test</button></div>
+    <div class="gsub" id="gd-obj" style="margin-top:6px"></div>
+    <div class="g3">
+      <div><label class="f">Minutes</label><input type="number" id="gd-min" inputmode="numeric" min="0"></div>
+      <div><label class="f">Questions</label><input type="number" id="gd-qs" inputmode="numeric" min="0" placeholder="0"></div>
+      <div><label class="f">Correct</label><input type="number" id="gd-cor" inputmode="numeric" min="0" placeholder="0"></div>
+    </div>
+    <label class="f">Confidence now</label>
+    <div class="seg sm" id="gd-conf"><button data-v="1" onclick="gSegPick(this)">1</button><button data-v="2" onclick="gSegPick(this)">2</button><button data-v="3" onclick="gSegPick(this)">3</button><button data-v="4" onclick="gSegPick(this)">4</button><button data-v="5" onclick="gSegPick(this)">5</button></div>
+    <div id="gd-rate-box">
+      <label class="f">Recall (sets next revision)</label>
+      <div class="seg sm" id="gd-rate"><button data-v="Forgot" onclick="gSegPick(this)">Forgot</button><button data-v="Hard" onclick="gSegPick(this)">Hard</button><button data-v="Good" onclick="gSegPick(this)">Good</button><button data-v="Easy" onclick="gSegPick(this)">Easy</button></div>
+    </div>
+    <label class="f">Mistake / note to remember</label>
+    <textarea id="gd-note" rows="2"></textarea>
+    <div class="btns">
+      <button class="btn ghost" onclick="document.getElementById('dlgGate').close()">Cancel</button>
+      <button class="btn" id="gd-save" onclick="gSaveLog()">Save session</button>
+    </div>
+  </dialog>
+
+  <!-- AIR 1: record a mock test -->
+  <dialog id="dlgMock">
+    <h2 class="dh">Record mock test</h2>
+    <label class="f">Paper</label>
+    <div class="seg sm" id="gm-paper"><button data-v="CS" onclick="gSegPick(this)">GATE CS</button><button data-v="DA" onclick="gSegPick(this)">GATE DA</button></div>
+    <div class="g2">
+      <div><label class="f">Date</label><input type="date" id="gm-date"></div>
+      <div><label class="f">Test name</label><input type="text" id="gm-name" placeholder="Full mock 1"></div>
+    </div>
+    <div class="g3">
+      <div><label class="f">Marks</label><input type="number" id="gm-marks" inputmode="decimal" step="0.01"></div>
+      <div><label class="f">Out of</label><input type="number" id="gm-max" inputmode="decimal"></div>
+      <div><label class="f">Minutes</label><input type="number" id="gm-min" inputmode="numeric"></div>
+    </div>
+    <div class="g3">
+      <div><label class="f">Attempted</label><input type="number" id="gm-att" inputmode="numeric" placeholder="of 65"></div>
+      <div><label class="f">Correct</label><input type="number" id="gm-cor" inputmode="numeric"></div>
+      <div><label class="f">Wrong</label><input type="number" id="gm-wr" inputmode="numeric"></div>
+    </div>
+    <label class="f">Weak areas / mistakes</label>
+    <textarea id="gm-weak" rows="2"></textarea>
+    <div class="gsub">Enter marks after negative marking, exactly as the test reports them.</div>
+    <div class="btns">
+      <button class="btn ghost" onclick="document.getElementById('dlgMock').close()">Cancel</button>
+      <button class="btn" onclick="gSaveMock()">Save mock</button>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast"></div>
 </div>
 
@@ -331,11 +480,13 @@
 <nav class="tabbar" id="tabbar" style="display:none">
   <div class="in">
     <button id="tb-today" class="on" onclick="switchTab('today')"><b>☑︎</b>Today</button>
+    <button id="tb-gate" onclick="switchTab('gate')"><b>🎖️</b>AIR 1</button>
     <button id="tb-dash" onclick="switchTab('dash')"><b>📈</b>Dashboard</button>
     <a id="tb-mentors" href="https://claude.ai/artifact/GB6Vbdv3CCKzgW19sGbwgG" target="_blank" rel="noopener"><b>📚</b>Mentors</a>
   </div>
 </nav>
 
+<script src="./gate.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="gisReady()"></script>
 <script>
 "use strict";
@@ -349,7 +500,7 @@ function isReflHeader(h){ return h.indexOf(REFL_PREFIX) === 0 || LEGACY_REFL.inc
 function reflLabel(h){ return h.indexOf(REFL_PREFIX) === 0 ? h.slice(REFL_PREFIX.length) : h; }
 const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const USE_KEYS = ["open","habitTap","earned","tmr1","reflection","energy","tasksBtn","calBtn","dash","theme"];
+const USE_KEYS = ["open","habitTap","earned","tmr1","reflection","energy","tasksBtn","calBtn","dash","theme","gate","gateLog","gateMock"];
 const USAGE_HEADERS = ["Date"].concat(USE_KEYS);
 
 let cfg = JSON.parse(localStorage.getItem("z1cfg") || "{}");
@@ -358,7 +509,7 @@ let tokenClient = null, gisLoaded = false;
 let headers = [], habits = [], rowsCache = [];
 let targets = {}, targetRows = [];
 let today = null, sheetRowIndex = null, saveTimer = null;
-let curTab = "today";
+let curTab = ["today","gate","dash"].includes(localStorage.getItem("z1tab")) ? localStorage.getItem("z1tab") : "today";
 let gtasks = [], gtasksStamp = 0;
 let usage = {}, usageDirty = false, usageRows = null, usageRowIndex = null, usageTimer = null;
 try{ usage = JSON.parse(localStorage.getItem("z1use-" + new Date().toISOString().slice(0,10)) || "{}"); }catch(e){ usage = {}; }
@@ -389,11 +540,15 @@ function showScreen(id){
 }
 function switchTab(t){
   curTab = t;
-  $("#tab-today").style.display = t==="today" ? "" : "none";
-  $("#tab-dash").style.display = t==="dash" ? "" : "none";
-  $("#tb-today").classList.toggle("on", t==="today");
-  $("#tb-dash").classList.toggle("on", t==="dash");
+  try{ localStorage.setItem("z1tab", t); }catch(e){}
+  ["today","gate","dash"].forEach(k=>{
+    $("#tab-"+k).style.display = t===k ? "" : "none";
+    $("#tb-"+k).classList.toggle("on", t===k);
+  });
   if (t === "dash"){ bump("dash"); renderDash(); }
+  if (t === "gate" && typeof gateOpen === "function"){ bump("gate"); gateOpen(); }
+  if (t === "today" && typeof gRenderStrip === "function") gRenderStrip();
+  window.scrollTo(0, 0);
 }
 function toast(msg, ms){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"), ms||2600); }
 function setStatus(msg, err){ const s=$("#status"); s.textContent=msg||""; s.className="status"+(err?" err":""); }
@@ -495,6 +650,7 @@ function start(){
   showScreen("scr-app");
   if (!window.__z1opened){ window.__z1opened = 1; bump("open"); }
   hydrateFromCache();
+  if (typeof gHydrate === "function" && !G.loaded) gHydrate();
   switchTab(curTab);
   if (tokenValid()) loadData();
   else {
@@ -646,6 +802,7 @@ async function loadData(){
     renderToday(); if (curTab === "dash") renderDash();
     setStatus("");
     loadTasks(false);
+    if (typeof gateLoad === "function") gateLoad(false);
   }catch(e){
     const draft = localStorage.getItem("z1draft-" + todayStr());
     if (draft){ today = JSON.parse(draft); if (!habits.length) habits = Object.keys(today.checks || {}); renderToday(); }
@@ -1289,8 +1446,12 @@ async function flushUsage(){
   try{
     if (usageRows === null){
       try{
-        const js = await api(SBASE() + "/values/" + encodeURIComponent("Usage!A1:L400"));
-        usageRows = (js.values || []).slice(1);
+        const js = await api(SBASE() + "/values/" + encodeURIComponent("Usage!A1:Z400"));
+        const uv = js.values || [];
+        usageRows = uv.slice(1);
+        if (uv[0] && uv[0].length < USAGE_HEADERS.length)
+          await api(SBASE() + "/values/" + encodeURIComponent("Usage!A1") + "?valueInputOption=RAW",
+            { method: "PUT", body: JSON.stringify({ values: [USAGE_HEADERS] }) });
       }catch(e){
         if (String(e.message).includes("Unable to parse range")){
           await api(SBASE() + ":batchUpdate", { method: "POST",
@@ -1404,6 +1565,7 @@ window.addEventListener("resize", ()=>{
   clearTimeout(window.__z1rz);
   window.__z1rz = setTimeout(()=>{
     if (curTab === "dash" && document.querySelector("#scr-app.active")) renderDash();
+    if (curTab === "gate" && document.querySelector("#scr-app.active") && typeof gateRender === "function") gateRender();
   }, 250);
 });
 if (document.readyState !== "loading") boot(); else document.addEventListener("DOMContentLoaded", boot);

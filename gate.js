@@ -1,0 +1,706 @@
+"use strict";
+/* =====================================================================
+   Operation AIR 1 — GATE 2027 (CS + DA) inside zerO1
+   Same Google Sheet, four extra tabs (the Sheet stays the single source of truth):
+     GATE Syllabus · GATE Log · GATE Mocks · GATE Settings
+   Design rules: overlap first (shared CS+DA topics count for both papers),
+   fit study into the real day (Calendar gaps), keep the screen minimal.
+   Uses helpers from index.html: $, api, SBASE, tokenValid, signIn, toast,
+   setStatus, bump, fmt, todayStr, ctx2d, drawBars, cfg, curTab.
+   ===================================================================== */
+
+const G_TABS = {
+  syl:  { title: "GATE Syllabus", head: ["Paper","Subject","Topic","Status","Confidence","Minutes","Qs","Correct","Revisions","Last Studied","Next Revision"] },
+  log:  { title: "GATE Log",      head: ["Date","Paper","Subject","Topic","Type","Minutes","Qs","Correct","Recall","Note"] },
+  mock: { title: "GATE Mocks",    head: ["Date","Paper","Test","Marks","Max","Attempted","Correct","Wrong","Minutes","Weak Areas"] },
+  set:  { title: "GATE Settings", head: ["Key","Value"] }
+};
+const G_INTERVALS = [1, 3, 7, 15, 30, 60, 90];          // spaced-revision ladder (days)
+const G_W = { "Not Started":0, "Learning":.25, "Practising":.5, "Needs Improvement":.4, "Revision":.75, "Completed":1 };
+const G_SCLS = { "Not Started":"s0", "Learning":"s1", "Practising":"s2", "Revision":"s3", "Completed":"s4", "Needs Improvement":"s5" };
+const G_RANKS = ["Recruit","Cadet","Private","Lance Corporal","Corporal","Sergeant","Staff Sergeant","Lieutenant","Captain","Major","Lt Colonel","Colonel","Brigadier","General","Field Marshal"];
+const G_DEFAULT_SET = [["CS exam date","2027-02-06"],["DA exam date","2027-02-07"],["Dates confirmed","no"],["Daily target hours","10"],["Study window","06:00-23:00"],["Prep start","2026-11-18"]];
+
+/* Syllabus seed — from the official GATE CS and GATE DA syllabi (2025–26 brochures).
+   Verify against the GATE 2027 brochure when it is released; edit rows in the Sheet and the app adapts.
+   p: CS | DA | BOTH (BOTH = studied once, counts for both papers). Row order = study priority.
+   pool decides which daily mission block picks the topic. */
+const G_SYL = [
+  // ---- maths (weak flank) — shared parts first
+  { p:"BOTH", s:"Linear Algebra", pool:"math", t:["Matrices, determinants & rank","Systems of linear equations & Gaussian elimination","Eigenvalues & eigenvectors","LU decomposition"] },
+  { p:"BOTH", s:"Probability & Statistics", pool:"math", t:["Counting, axioms & events","Conditional probability & Bayes' theorem","Random variables (discrete & continuous)","Distributions: uniform, binomial, Poisson, exponential, normal","Mean, median, mode & standard deviation"] },
+  { p:"BOTH", s:"Calculus", pool:"math", t:["Limits, continuity & differentiability","Maxima & minima"] },
+  { p:"DA", s:"Linear Algebra", pool:"math", t:["Vector spaces, subspaces & linear independence","Projection, orthogonal, idempotent & partition matrices","Quadratic forms","Rank–nullity & projections","Singular value decomposition"] },
+  { p:"DA", s:"Probability & Statistics", pool:"math", t:["Joint, marginal & conditional distributions","Conditional expectation & variance","Covariance & correlation","Bernoulli, standard normal, t & chi-squared; CDF & conditional PDF","Central limit theorem & confidence intervals","Hypothesis tests: z, t & chi-squared"] },
+  { p:"DA", s:"Calculus", pool:"math", t:["Taylor series","Single-variable optimization"] },
+  { p:"CS", s:"Calculus", pool:"math", t:["Mean value theorem","Integration"] },
+  { p:"CS", s:"Discrete Mathematics", pool:"math", t:["Propositional & first-order logic","Sets, relations, functions, partial orders & lattices","Monoids & groups","Graphs: connectivity, matching, colouring","Combinatorics: counting, recurrences, generating functions"] },
+  // ---- CS core — shared programming/DS/DBMS first
+  { p:"BOTH", s:"Data Structures", pool:"cs", t:["Stacks & queues","Linked lists","Trees & binary search trees","Hashing & hash tables"] },
+  { p:"BOTH", s:"Algorithms", pool:"cs", t:["Linear & binary search","Sorting: selection, bubble, insertion","Divide & conquer: merge sort, quicksort","Graph traversals (BFS / DFS)","Shortest paths"] },
+  { p:"BOTH", s:"Databases", pool:"cs", t:["ER model","Relational algebra & tuple calculus","SQL","Integrity constraints & normal forms","File organization & indexing (B / B+ trees)"] },
+  { p:"CS", s:"Programming in C", pool:"cs", t:["C: pointers, arrays, scope & parameter passing","Recursion"] },
+  { p:"CS", s:"Data Structures", pool:"cs", t:["Arrays & binary heaps","Graphs: representation"] },
+  { p:"CS", s:"Algorithms", pool:"cs", t:["Asymptotic time & space complexity","Greedy algorithms","Dynamic programming","Minimum spanning trees"] },
+  { p:"CS", s:"Digital Logic", pool:"cs", t:["Boolean algebra & minimization","Combinational circuits","Sequential circuits","Number representation & computer arithmetic"] },
+  { p:"CS", s:"Computer Organization", pool:"cs", t:["Machine instructions & addressing modes","ALU, data path & control unit","Instruction pipelining & hazards","Cache memory","Main & secondary memory","I/O: interrupts & DMA"] },
+  { p:"CS", s:"Operating Systems", pool:"cs", t:["System calls, processes & threads","IPC, concurrency & synchronization","Deadlock","CPU & I/O scheduling","Memory management & virtual memory","File systems"] },
+  { p:"CS", s:"Databases", pool:"cs", t:["Transactions & concurrency control"] },
+  { p:"CS", s:"Theory of Computation", pool:"cs", t:["Regular expressions & finite automata","Regular languages & pumping lemma","Context-free grammars & PDAs","Context-free languages","Turing machines & undecidability"] },
+  { p:"CS", s:"Computer Networks", pool:"cs", t:["Layering: OSI & TCP/IP","Packet, circuit & virtual-circuit switching","Data link: framing, error detection, MAC, Ethernet bridging","Routing: shortest path, flooding, distance vector, link state","IP: fragmentation, IPv4, CIDR, ARP, DHCP, ICMP, NAT","Transport: flow & congestion control, UDP, TCP, sockets","Application: DNS, SMTP, HTTP, FTP, email"] },
+  { p:"CS", s:"Compiler Design", pool:"cs", t:["Lexical analysis","Parsing","Syntax-directed translation","Runtime environments","Intermediate code generation","Local optimisation","Data-flow analysis: constant propagation, liveness, CSE"] },
+  // ---- DA core
+  { p:"DA", s:"Programming in Python", pool:"da", t:["Python: types, control flow & functions","Python: lists, dicts & code tracing"] },
+  { p:"DA", s:"Machine Learning", pool:"da", t:["Simple & multiple linear regression","Ridge regression","Logistic regression","k-nearest neighbours","Naive Bayes classifier","Linear discriminant analysis","Support vector machines","Decision trees","Bias–variance & cross-validation (LOO, k-fold)","Multi-layer perceptron & feed-forward networks","Clustering: k-means / k-medoid","Hierarchical clustering (single / complete linkage)","Dimensionality reduction & PCA"] },
+  { p:"DA", s:"Artificial Intelligence", pool:"da", t:["Uninformed search","Informed search","Adversarial search","Propositional & predicate logic","Conditional independence representation","Exact inference: variable elimination","Approximate inference: sampling"] },
+  { p:"DA", s:"Databases", pool:"da", t:["Data transformation: normalization, discretization, sampling, compression","Warehouse modelling: multidimensional schemas","Concept hierarchies","Measures: categorization & computation"] },
+  // ---- aptitude (both papers, 15 marks each)
+  { p:"BOTH", s:"General Aptitude", pool:"apt", t:["Verbal aptitude","Quantitative aptitude","Analytical aptitude","Spatial aptitude"] }
+];
+
+let G = { loaded:false, loading:false, stamp:0, tabsOk:false, syl:[], log:[], mocks:[], set:{}, setRows:[],
+          paper: (localStorage.getItem("z1gpaper") || "CS"), open:{}, subjKeys:[], cur:null, curTitle:"" };
+
+/* ---------- small helpers ---------- */
+const gNum = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const gKey = t => t.p + "|" + t.s + "|" + t.t;
+const gH = m => { const h = m / 60; return (h >= 10 ? h.toFixed(0) : h.toFixed(1).replace(/\.0$/, "")) + "h"; };
+const gPct = v => Math.round(100 * v) + "%";
+function gEsc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+function gTag(p){ return '<span class="tag ' + p.toLowerCase() + '">' + (p === "BOTH" ? "CS+DA" : p) + '</span>'; }
+function gNormDate(v){
+  v = String(v || "").trim(); if (!v) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const d = new Date(v); return isNaN(d) ? "" : fmt(d);
+}
+function gAddDays(n, base){ const d = base ? new Date(base + "T00:00:00") : new Date(); d.setDate(d.getDate() + n); return fmt(d); }
+function gDaysBetween(a, b){ return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5); }
+function gTargetMin(){ return Math.round((gNum(G.set["Daily target hours"]) || 10) * 60); }
+function gPoolOf(p, s){
+  const d = G_SYL.find(x => x.p === p && x.s === s);
+  if (d) return d.pool;
+  if (/aptitude/i.test(s)) return "apt";
+  return p === "DA" ? "da" : "cs";
+}
+function gFind(k){ return G.syl.find(t => gKey(t) === k) || null; }
+function gStatus(t){
+  if (!t.min && !t.qs) return "Not Started";
+  const acc = t.qs ? t.cor / t.qs : 0;
+  if (t.qs >= 10 && acc < 0.5) return "Needs Improvement";
+  if (t.rev >= 3 && t.qs >= 20 && acc >= 0.7 && t.conf >= 4) return "Completed";   // learned + practised + revised
+  if (t.rev >= 1 && t.qs >= 10) return "Revision";
+  if (t.qs > 0) return "Practising";
+  return "Learning";
+}
+function gInPaper(t, P){ return t.p === P || t.p === "BOTH"; }
+function gProgress(P){
+  const ts = G.syl.filter(t => gInPaper(t, P));
+  return ts.length ? ts.reduce((a, t) => a + (G_W[t.status] || 0), 0) / ts.length : 0;
+}
+function gOverall(){ return (gProgress("CS") + gProgress("DA")) / 2; }
+function gSplit(entries){
+  let cs = 0, da = 0;
+  entries.forEach(e => { if (e.p === "CS") cs += e.min; else if (e.p === "DA") da += e.min; else { cs += e.min / 2; da += e.min / 2; } });
+  return { cs, da };
+}
+function gDue(){
+  const d0 = todayStr();
+  return G.syl.filter(t => t.next && t.next <= d0 && t.status !== "Not Started")
+    .sort((a, b) => a.next < b.next ? -1 : a.next > b.next ? 1 : (a.conf || 0) - (b.conf || 0));
+}
+function gWeakList(){
+  return G.syl.filter(t => t.status === "Needs Improvement" || (t.qs >= 5 && t.cor / t.qs < 0.7) || (t.min > 0 && t.conf && t.conf <= 2))
+    .sort((a, b) => (a.qs ? a.cor / a.qs : .6) - (b.qs ? b.cor / b.qs : .6));
+}
+function gAccTxt(t){ return t.qs ? gPct(t.cor / t.qs) + " acc" : "no Qs yet"; }
+
+/* ---------- sheet I/O ---------- */
+const gRange = (k, a) => "'" + G_TABS[k].title + "'!" + a;
+const gURL = (k, a) => SBASE() + "/values/" + encodeURIComponent(gRange(k, a));
+
+function gSeedRows(){
+  const rows = [];
+  G_SYL.forEach(d => d.t.forEach(t => rows.push([d.p, d.s, t, "Not Started", "", 0, 0, 0, 0, "", ""])));
+  return rows;
+}
+async function gEnsureTabs(){
+  const meta = await api(SBASE() + "?fields=sheets.properties.title");
+  const have = new Set((meta.sheets || []).map(s => s.properties.title));
+  const missing = Object.keys(G_TABS).filter(k => !have.has(G_TABS[k].title));
+  if (!missing.length) return;
+  await api(SBASE() + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests: missing.map(k => ({
+    addSheet: { properties: { title: G_TABS[k].title, gridProperties: { frozenRowCount: 1 }, tabColor: { red: .49, green: .77, blue: 1 } } }
+  })) }) });
+  const data = missing.map(k => ({ range: gRange(k, "A1"),
+    values: [G_TABS[k].head].concat(k === "syl" ? gSeedRows() : k === "set" ? G_DEFAULT_SET : []) }));
+  await api(SBASE() + "/values:batchUpdate", { method: "POST", body: JSON.stringify({ valueInputOption: "RAW", data }) });
+}
+function gParse(syl, log, mock, set){
+  G.syl = [];
+  (syl || []).forEach((r, i) => {
+    if (!r || !r[2]) return;
+    let p = String(r[0] || "CS").trim().toUpperCase(); if (!["CS","DA","BOTH"].includes(p)) p = "CS";
+    const t = { row: i + 2, p, s: String(r[1] || "Other").trim(), t: String(r[2]).trim(), conf: gNum(r[4]), min: gNum(r[5]), qs: gNum(r[6]),
+                cor: gNum(r[7]), rev: gNum(r[8]), last: gNormDate(r[9]), next: gNormDate(r[10]) };
+    t.pool = gPoolOf(t.p, t.s); t.status = gStatus(t);
+    G.syl.push(t);
+  });
+  G.log = (log || []).filter(r => r && r[0]).map(r => ({ date: gNormDate(r[0]), p: String(r[1] || "").toUpperCase(), s: r[2] || "", t: r[3] || "",
+    type: r[4] || "", min: gNum(r[5]), qs: gNum(r[6]), cor: gNum(r[7]), rating: r[8] || "", note: r[9] || "" }));
+  G.mocks = (mock || []).filter(r => r && r[0]).map(r => ({ date: gNormDate(r[0]), p: String(r[1] || "CS").toUpperCase(), name: r[2] || "",
+    marks: gNum(r[3]), max: gNum(r[4]) || 100, att: gNum(r[5]), cor: gNum(r[6]), wr: gNum(r[7]), min: gNum(r[8]), weak: r[9] || "" }))
+    .sort((a, b) => a.date < b.date ? -1 : 1);
+  G.setRows = (set || []).filter(r => r && r[0]).map(r => [r[0], r[1] || ""]);
+  gApplySet();
+}
+function gApplySet(){
+  G.set = {};
+  G_DEFAULT_SET.forEach(r => G.set[r[0]] = r[1]);
+  G.setRows.forEach(r => G.set[r[0]] = r[1]);
+  G.set["CS exam date"] = gNormDate(G.set["CS exam date"]) || "2027-02-06";
+  G.set["DA exam date"] = gNormDate(G.set["DA exam date"]) || "2027-02-07";
+}
+function gCacheSave(){ try{ localStorage.setItem("z1gate", JSON.stringify({ syl: G.syl, log: G.log, mocks: G.mocks, setRows: G.setRows })); }catch(e){} }
+function gHydrate(){
+  try{
+    const c = JSON.parse(localStorage.getItem("z1gate") || "null");
+    if (!c) return;
+    G.syl = c.syl || []; G.log = c.log || []; G.mocks = c.mocks || []; G.setRows = c.setRows || [];
+    gApplySet(); G.loaded = G.syl.length > 0;
+  }catch(e){}
+}
+async function gateLoad(manual){
+  if (!tokenValid() || !cfg.sheetId || G.loading) return;
+  G.loading = true;
+  try{
+    if (!G.tabsOk){ await gEnsureTabs(); G.tabsOk = true; }
+    const ranges = [["syl","A2:K2000"],["log","A2:J30000"],["mock","A2:J1000"],["set","A2:B60"]]
+      .map(x => "ranges=" + encodeURIComponent(gRange(x[0], x[1]))).join("&");
+    const js = await api(SBASE() + "/values:batchGet?" + ranges);
+    const v = (js.valueRanges || []).map(r => r.values || []);
+    gParse(v[0], v[1], v[2], v[3]);
+    G.loaded = true; G.stamp = Date.now();
+    gCacheSave(); gateRender(); gRenderStrip();
+    if (manual) toast("AIR 1 data synced ↻");
+  }catch(e){ if (manual) toast(e.message); else setStatus("⚠ AIR 1: " + e.message, true); }
+  G.loading = false;
+}
+async function gPutTopic(t){
+  t.status = gStatus(t);
+  await api(gURL("syl", "A" + t.row + ":K" + t.row) + "?valueInputOption=RAW", { method: "PUT",
+    body: JSON.stringify({ values: [[t.p, t.s, t.t, t.status, t.conf || "", t.min, t.qs, t.cor, t.rev, t.last, t.next]] }) });
+}
+async function gAppend(k, row){
+  await api(gURL(k, "A1") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: [row] }) });
+}
+
+/* ---------- daily mission (overlap-first, adapts to yesterday) ---------- */
+const gMKey = d => "z1gm-" + d;
+function gReadMission(d){ try{ return JSON.parse(localStorage.getItem(gMKey(d)) || "null"); }catch(e){ return null; } }
+function gItemDone(it, d){
+  return G.log.some(l => l.date === d && (it.k === "weekly-test" ? l.type === "Test" : (l.p + "|" + l.s + "|" + l.t) === it.k));
+}
+function gTypeFor(t){
+  if (t.status === "Not Started") return "Learn";
+  if (t.status === "Learning") return t.min >= 150 ? "Practice" : "Learn";
+  return "Practice";
+}
+function gPick(pool, used){
+  const c = G.syl.filter(t => t.pool === pool && !used.has(gKey(t)) && t.status !== "Completed" && t.status !== "Revision");
+  const active = s => ["Learning","Practising","Needs Improvement"].includes(s);
+  // finish what is started; among equals, shared CS+DA topics first (one effort, two papers)
+  return c.find(t => active(t.status) && t.p === "BOTH") || c.find(t => active(t.status))
+      || c.find(t => t.status === "Not Started" && t.p === "BOTH") || c.find(t => t.status === "Not Started") || null;
+}
+function gWhy(t, base){ return base; }   // the yellow CS+DA tag already shows the overlap
+function gBuildMission(keep){
+  const d0 = todayStr();
+  let target = gTargetMin(), note = "";
+  const items = [], used = new Set();
+  (keep || []).forEach(it => { items.push(it); used.add(it.k); });
+  const add = (t, type, min, why, pri) => {
+    if (!t || used.has(gKey(t))) return false;
+    used.add(gKey(t));
+    items.push({ k: gKey(t), p: t.p, s: t.s, t: t.t, type, min, why: gWhy(t, why), pri });
+    return true;
+  };
+  if (!keep){
+    const yd = gAddDays(-1), y = gReadMission(yd);
+    if (y && y.items && y.items.length){
+      const undone = y.items.filter(it => !gItemDone(it, yd));
+      const ratio = 1 - undone.length / y.items.length;
+      if (ratio < 0.5){ target = Math.round(target * 0.85 / 5) * 5; note = "Yesterday " + gPct(ratio) + " done — today's load cut 15%. Finish the list before adding more."; }
+      undone.filter(it => it.k !== "weekly-test").slice(0, 2).forEach(it => {
+        const t = gFind(it.k); if (t && t.status !== "Completed") add(t, it.type, Math.min(it.min, 90), "Carried over", 1);
+      });
+    }
+  }
+  gDue().slice(0, 4).forEach(t => add(t, "Revise", 25, t.next < d0 ? "Overdue " + gDaysBetween(t.next, d0) + "d" : "Revision due", 1));
+  add(gPick("math", used), null, 120, "Maths — weak flank, daily", 1);
+  add(gPick("cs", used), null, 150, "CS core", 2);
+  add(gPick("da", used), null, 120, "DA core", 2);
+  const w = G.syl.filter(t => t.qs >= 5 && !used.has(gKey(t)) && t.cor / t.qs < 0.7).sort((a, b) => a.cor / a.qs - b.cor / b.qs)[0];
+  if (w) add(w, "Practice", 60, "Weak spot " + gPct(w.cor / w.qs), 1);
+  add(gPick("apt", used), null, 30, "Aptitude — 15 marks in each paper", 3);
+  if (new Date().getDay() === 0 && !used.has("weekly-test")){
+    const full = gOverall() >= .35;
+    used.add("weekly-test");
+    items.push({ k: "weekly-test", p: "BOTH", s: "Weekly test", t: full ? "Full-length mock + analysis" : "Topic test on this week's topics + analysis",
+                 type: "Test", min: full ? 180 : 120, why: "Sunday — measure, don't guess", pri: 1 });
+  }
+  items.forEach(it => { if (!it.type){ const t = gFind(it.k); it.type = t ? gTypeFor(t) : "Learn"; } });
+  // fill toward target: PYQs on running topics, then a second maths block, then next topics
+  let sum = items.reduce((s, it) => s + it.min, 0);
+  const running = G.syl.filter(t => !used.has(gKey(t)) && ["Learning","Practising","Revision"].includes(t.status));
+  while (sum < target - 40 && running.length){ const mm = Math.min(60, target - sum); if (add(running.shift(), "Practice", mm, "PYQ consolidation", 3)) sum += mm; }
+  for (const pool of ["math","cs","da"]){
+    if (sum >= target - 40) break;
+    const t = gPick(pool, used); if (!t) continue;
+    const mm = Math.min(90, target - sum);
+    if (add(t, gTypeFor(t), mm, pool === "math" ? "Second maths block" : "Next topic", 3)) sum += mm;
+  }
+  if (sum > target){
+    const f = target / sum;
+    items.forEach(it => { if (!(keep || []).includes(it)) it.min = Math.max(20, Math.round(it.min * f / 5) * 5); });
+  }
+  return { date: d0, items, note };
+}
+function gMission(){
+  const d0 = todayStr();
+  let m = gReadMission(d0);
+  if (!m && G.loaded && G.syl.length){ m = gBuildMission(null); try{ localStorage.setItem(gMKey(d0), JSON.stringify(m)); }catch(e){} }
+  return m;
+}
+function gRebuild(){
+  if (!G.loaded){ toast("Load your data first"); return; }
+  const d0 = todayStr(), old = gReadMission(d0);
+  const keep = old ? old.items.filter(it => gItemDone(it, d0)) : [];
+  const m = gBuildMission(keep);
+  if (old && old.note) m.note = old.note;
+  try{ localStorage.setItem(gMKey(d0), JSON.stringify(m)); }catch(e){}
+  gateRender(); gRenderStrip(); toast("Mission rebuilt from current data");
+}
+function gObjective(type){
+  return { Learn: "Concepts from one standard source → short notes → 10 basic problems.",
+           Practice: "25+ PYQs, timed. Log attempted / correct. One line per mistake.",
+           Revise: "Recall on a blank page first, then 10 mixed PYQs.",
+           Test: "Exam conditions, no pausing. Then analyse every wrong and skipped question." }[type] || "";
+}
+function gNextItem(){
+  const m = gMission(); if (!m) return null;
+  const d0 = todayStr();
+  const i = m.items.findIndex(it => !gItemDone(it, d0));
+  return i >= 0 ? { i, it: m.items[i] } : null;
+}
+
+/* ---------- XP, streak, badges ---------- */
+function gXP(){
+  let x = 0;
+  G.log.forEach(l => { x += l.min + 2 * l.cor + (l.type === "Revise" ? 15 : 0); });
+  return Math.round(x + 100 * G.mocks.length);
+}
+function gPerDay(){ const per = {}; G.log.forEach(l => per[l.date] = (per[l.date] || 0) + l.min); return per; }
+function gStreak(){
+  const per = gPerDay();
+  let d = todayStr(), s = 0;
+  if (!(per[d] >= 60)) d = gAddDays(-1);
+  while (per[d] >= 60){ s++; d = gAddDays(-1, d); }
+  return s;
+}
+function gBestStreak(){
+  const per = gPerDay();
+  let best = 0, cur = 0, prev = null;
+  Object.keys(per).filter(d => per[d] >= 60).sort().forEach(d => { cur = prev && gDaysBetween(prev, d) === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = d; });
+  return best;
+}
+function gBadges(){
+  const hrs = G.log.reduce((s, l) => s + l.min, 0) / 60, qs = G.log.reduce((s, l) => s + l.qs, 0);
+  const st = gBestStreak(), mk = G.mocks.length, done = G.syl.filter(t => t.status === "Completed").length;
+  return [["10 h",hrs,10],["50 h",hrs,50],["100 h",hrs,100],["250 h",hrs,250],["500 h",hrs,500],["1000 h",hrs,1000],
+          ["7-day streak",st,7],["30-day streak",st,30],["100-day streak",st,100],
+          ["100 Qs",qs,100],["1,000 Qs",qs,1000],["5,000 Qs",qs,5000],
+          ["First mock",mk,1],["10 mocks",mk,10],["First topic done",done,1],["25 topics done",done,25]]
+    .map(b => ({ n: b[0], v: b[1], g: b[2], ok: b[1] >= b[2] }));
+}
+
+/* ---------- weekly numbers ---------- */
+function gWeek(off){
+  const end = gAddDays(-off), start = gAddDays(-off - 6);
+  const L = G.log.filter(l => l.date >= start && l.date <= end);
+  const sum = f => L.reduce((s, l) => s + f(l), 0);
+  const sp = gSplit(L), per = {};
+  L.forEach(l => per[l.date] = (per[l.date] || 0) + l.min);
+  return { start, end, min: sum(l => l.min), qs: sum(l => l.qs), cor: sum(l => l.cor), cs: sp.cs, da: sp.da,
+           math: sum(l => gPoolOf(l.p, l.s) === "math" ? l.min : 0), shared: sum(l => l.p === "BOTH" ? l.min : 0),
+           days: Object.values(per).filter(v => v >= 60).length, rev: L.filter(l => l.type === "Revise").length,
+           mocks: G.mocks.filter(m => m.date >= start && m.date <= end) };
+}
+function gOrders(W){
+  const tgt = gTargetMin(), o = [], d0 = todayStr();
+  const overdue = gDue().filter(t => t.next < d0).length;
+  if (overdue > 3) o.push(overdue + " revisions overdue — clear them before any new topic.");
+  if (W.min < 0.8 * 7 * tgt) o.push("Hours deficit " + gH(7 * tgt - W.min) + " this week. Put tomorrow's mission on Calendar tonight and protect those blocks.");
+  if (W.min > 120 && W.math / W.min < 0.25) o.push("Maths got " + gPct(W.math / W.min) + " of study time — hold it at 25–30% until it stops being the weak flank.");
+  if (W.min > 120 && W.shared / W.min < 0.25 && gOverall() < .5) o.push("Only " + gPct(W.shared / W.min) + " on shared CS+DA topics — they pay twice; front-load them.");
+  if (W.qs >= 20 && W.cor / W.qs < 0.6) o.push("Accuracy " + gPct(W.cor / W.qs) + " — fewer new topics, more PYQs with a written mistake line.");
+  if (W.min >= 600 && W.qs < 150) o.push("Too much theory: " + W.qs + " questions in " + gH(W.min) + ". Target 30+ PYQs per study day.");
+  if (W.min > 120){ const csS = W.cs / W.min; if (csS < .3) o.push("CS is under-served (" + gPct(csS) + ")."); else if (csS > .7) o.push("DA is under-served (" + gPct(1 - csS) + ")."); }
+  if (!o.length) o.push(W.min ? "On track. Hold the line — same hours, 10% more questions next week." : "No sessions logged this week. Start with today's first mission item.");
+  return o;
+}
+
+/* ---------- render ---------- */
+function gVisible(){ const el = $("#tab-gate"); return el && el.style.display !== "none"; }
+function gateRender(){
+  if (!gVisible()) return;
+  gRenderHead(); gRenderMission(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
+}
+function gRenderHead(){
+  const box = $("#g-head");
+  if (!G.loaded){
+    box.innerHTML = '<h2><span>Operation AIR 1 · GATE 2027</span></h2><div class="note">' +
+      (tokenValid() ? "Setting up your GATE tabs in the Growth Log sheet…" : "Sign in (tap anywhere) to load your GATE syllabus.") + '</div>';
+    return;
+  }
+  const d0 = todayStr(), tgt = gTargetMin();
+  const csD = gDaysBetween(d0, G.set["CS exam date"]), daD = gDaysBetween(d0, G.set["DA exam date"]);
+  const est = String(G.set["Dates confirmed"]).toLowerCase() !== "yes";
+  const TL = G.log.filter(l => l.date === d0), tmin = TL.reduce((s, l) => s + l.min, 0), sp = gSplit(TL);
+  const xp = gXP(), L = Math.floor(Math.sqrt(xp / 600)) + 1, rank = G_RANKS[Math.min(L - 1, G_RANKS.length - 1)];
+  const cs = gProgress("CS"), da = gProgress("DA");
+  const nx = gNextItem();
+  const badges = gBadges(), got = badges.filter(b => b.ok), nextB = badges.filter(b => !b.ok).sort((a, b) => b.v / b.g - a.v / a.g)[0];
+  const line = (lbl, v, txt, cls) => '<div class="gline"><span>' + lbl + '</span><div class="bar"><i class="' + (cls || "") + '" style="width:' + Math.min(100, 100 * v) + '%"></i></div><b>' + txt + '</b></div>';
+  box.innerHTML =
+    '<h2><span>Operation AIR 1 · GATE 2027</span><span class="chip up">Lv ' + L + ' · ' + rank + '</span></h2>' +
+    '<div class="ghead"><div><div class="gbig">' + (csD >= 0 ? "T−" + csD : "Done") + '</div><div class="gsub">days to CS · DA ' + (daD >= 0 ? "T−" + daD : "done") + (est ? ' · <span title="Set the official dates in AIR 1 settings">est. dates</span>' : "") + '</div></div>' +
+    '<div class="gright"><div class="gbig2">🔥 ' + gStreak() + '</div><div class="gsub">days ≥ 1h</div></div></div>' +
+    line("Today", tmin / tgt, gH(tmin) + " / " + gH(tgt), "y") +
+    line("CS", cs, gPct(cs)) + line("DA", da, gPct(da), "p") +
+    '<div class="gsub" style="margin-top:6px">Today CS ' + gH(sp.cs) + ' · DA ' + gH(sp.da) + ' · ' + xp.toLocaleString("en-IN") + ' XP</div>' +
+    (nx ? '<div class="gnext" onclick="gOpenItem(' + nx.i + ')">▶ Now: ' + gEsc(nx.it.t) + ' <span>' + nx.it.type + ' · ' + nx.it.min + 'm</span></div>'
+        : (gMission() ? '<div class="gnext ok">✓ Mission complete. Rest, or rebuild for more.</div>' : "")) +
+    '<div class="gbadges">' + got.slice(-4).map(b => '<span class="chip up">🏅 ' + b.n + '</span>').join("") +
+      (nextB ? '<span class="gsub">next badge: ' + nextB.n + ' (' + Math.floor(nextB.v) + '/' + nextB.g + ')</span>' : "") + '</div>';
+}
+function gRenderMission(){
+  const box = $("#g-mission"), m = gMission();
+  if (!m){ box.innerHTML = '<div class="note">Your mission is built from the syllabus once it loads.</div>'; $("#g-mpill").textContent = "—"; return; }
+  const d0 = todayStr(); let done = 0, mins = 0, dmins = 0;
+  let html = m.note ? '<div class="gnote">' + gEsc(m.note) + '</div>' : "";
+  m.items.forEach((it, i) => {
+    const ok = gItemDone(it, d0); if (ok){ done++; dmins += it.min; } mins += it.min;
+    html += '<div class="row' + (ok ? " done" : "") + '" onclick="gOpenItem(' + i + ')"><div class="cb">' + (ok ? "✓" : "") + '</div>' +
+      '<div class="gmain"><label>' + gEsc(it.t) + '</label><div class="gsub">' + gTag(it.p) + ' ' + it.type + ' · ' + it.min + 'm · ' + gEsc(it.why) + '</div></div></div>';
+  });
+  const due = gDue().length;
+  html += '<div class="gsub" style="margin-top:8px">' + gH(mins) + ' planned · ' + gH(dmins) + ' done' + (due ? ' · ' + due + ' revision' + (due > 1 ? "s" : "") + ' due' : "") + '</div>';
+  $("#g-mpill").textContent = done + "/" + m.items.length;
+  box.innerHTML = html;
+}
+function gRenderSyl(){
+  const P = G.paper, box = $("#g-syl");
+  $("#g-paper").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === P));
+  const ts = G.syl.filter(t => gInPaper(t, P));
+  if (!ts.length){ box.innerHTML = '<div class="note">No topics loaded yet.</div>'; $("#g-spill").textContent = ""; return; }
+  const groups = [], gi = {};
+  ts.forEach(t => { if (!(t.s in gi)){ gi[t.s] = groups.length; groups.push({ s: t.s, ts: [] }); } groups[gi[t.s]].ts.push(t); });
+  const comp = ts.filter(t => t.status === "Completed").length;
+  $("#g-spill").textContent = P + " " + gPct(gProgress(P));
+  G.subjKeys = [];
+  let html = '<div class="gsub" style="margin-bottom:6px">' + comp + '/' + ts.length + ' topics completed · <span class="tag both">CS+DA</span> = shared, counts for both</div>';
+  groups.forEach((g, i) => {
+    const key = P + "|" + g.s; G.subjKeys.push(key);
+    const pr = g.ts.reduce((a, t) => a + (G_W[t.status] || 0), 0) / g.ts.length;
+    const shared = g.ts.filter(t => t.p === "BOTH").length;
+    html += '<div class="subj" onclick="gToggleSubj(' + i + ')"><div class="subj-top"><span>' + (G.open[key] ? "▾ " : "▸ ") + gEsc(g.s) +
+      (shared ? ' <span class="tag both">' + shared + ' shared</span>' : "") + '</span><b>' + gPct(pr) + '</b></div><div class="bar"><i style="width:' + 100 * pr + '%"></i></div></div>';
+    if (G.open[key]) g.ts.forEach(t => {
+      html += '<div class="row trow" onclick="gOpenTopic(' + G.syl.indexOf(t) + ')"><span class="sdot ' + G_SCLS[t.status] + '"></span><div class="gmain"><label>' + gEsc(t.t) +
+        (t.p === "BOTH" ? ' <span class="tag both">CS+DA</span>' : "") + '</label><div class="gsub">' + t.status + (t.min ? ' · ' + gH(t.min) : "") +
+        (t.qs ? ' · ' + gAccTxt(t) + ' (' + t.qs + ')' : "") + (t.rev ? ' · rev ' + t.rev : "") + (t.next ? ' · next ' + t.next.slice(5) : "") +
+        (t.conf ? ' · conf ' + t.conf + '/5' : "") + '</div></div></div>';
+    });
+  });
+  box.innerHTML = html;
+}
+function gRenderMocks(){
+  const box = $("#g-mocks");
+  const sum = P => {
+    const ms = G.mocks.filter(m => m.p === P); if (!ms.length) return '<div class="goal-stat"><div class="v">—</div><div class="k">' + P + ' · no mocks</div></div>';
+    const last = ms[ms.length - 1], best = Math.max(...ms.map(m => m.marks / m.max));
+    const att = ms.reduce((s, m) => s + m.att, 0), cor = ms.reduce((s, m) => s + m.cor, 0);
+    return '<div class="goal-stat"><div class="v">' + last.marks + '/' + last.max + '</div><div class="k">' + P + ' last · best ' + gPct(best) + ' · acc ' + (att ? gPct(cor / att) : "—") + '</div></div>';
+  };
+  let html = '<div class="goal-stats" style="margin-top:0">' + sum("CS") + sum("DA") + '</div><canvas id="g-cv-mock" style="margin-top:12px; height:130px"></canvas>';
+  if (!G.mocks.length) html += '<div class="note" style="margin-top:6px">Record every mock here. Full-length mocks matter once ~35% of the syllabus is in revision (now ' + gPct(gOverall()) + ').</div>';
+  G.mocks.slice(-6).reverse().forEach(m => {
+    html += '<div class="row" style="cursor:default"><div class="gmain"><label>' + gTag(m.p) + ' ' + gEsc(m.name || "Mock") + ' — ' + m.marks + '/' + m.max + '</label><div class="gsub">' +
+      m.date + ' · ' + m.att + ' attempted · ' + m.cor + ' ✓ · ' + m.wr + ' ✗' + (m.att ? ' · acc ' + gPct(m.cor / m.att) : "") + (m.min ? ' · ' + m.min + 'm' : "") +
+      (m.weak ? '<br>Weak: ' + gEsc(m.weak) : "") + '</div></div></div>';
+  });
+  box.innerHTML = html;
+  if ($("#g-mocks-d").open) gDrawMocks($("#g-cv-mock"));
+}
+function gDrawMocks(c){
+  if (!c) return;
+  const [x, w, h] = ctx2d(c);
+  const S = { CS: G.mocks.filter(m => m.p === "CS"), DA: G.mocks.filter(m => m.p === "DA") };
+  const n = Math.max(S.CS.length, S.DA.length);
+  x.font = "10px -apple-system, sans-serif";
+  if (!n){ x.fillStyle = "#5f5f6d"; x.textAlign = "center"; x.fillText("Score trend appears after your first mock", w / 2, h / 2); return; }
+  const pad = { l: 26, r: 8, t: 8, b: 8 };
+  const X = i => pad.l + (w - pad.l - pad.r) * (n === 1 ? .5 : i / (n - 1));
+  const Y = v => h - pad.b - (h - pad.t - pad.b) * v / 100;
+  x.strokeStyle = "#20283a"; x.lineWidth = 1; x.fillStyle = "#5f5f6d"; x.textAlign = "right";
+  [0, 50, 100].forEach(v => { x.beginPath(); x.moveTo(pad.l, Y(v)); x.lineTo(w - pad.r, Y(v)); x.stroke(); x.fillText(String(v), pad.l - 5, Y(v) + 3); });
+  [["CS", "#7cc4ff"], ["DA", "#ff9ec4"]].forEach(([p, col]) => {
+    const s = S[p]; if (!s.length) return;
+    const v = m => 100 * m.marks / (m.max || 100);
+    x.strokeStyle = col; x.lineWidth = 2; x.beginPath();
+    s.forEach((m, i) => { i ? x.lineTo(X(i), Y(v(m))) : x.moveTo(X(i), Y(v(m))); }); x.stroke();
+    x.fillStyle = col; s.forEach((m, i) => { x.beginPath(); x.arc(X(i), Y(v(m)), 3, 0, 7); x.fill(); });
+  });
+}
+function gRenderWeek(){
+  const W = gWeek(0), P = gWeek(7), tgt = gTargetMin(), box = $("#g-week");
+  $("#g-wpill").textContent = gH(W.min) + " / " + gH(7 * tgt);
+  const dl = (a, b, f) => { if (!b && !a) return ""; const d = a - b; return '<span class="chip ' + (d >= 0 ? "up" : "down") + '">' + (d >= 0 ? "▲ " : "▼ ") + f(Math.abs(d)) + '</span>'; };
+  const acc = W.qs ? W.cor / W.qs : 0, pacc = P.qs ? P.cor / P.qs : 0;
+  const st = (v, k, d) => '<div class="goal-stat"><div class="v">' + v + ' ' + (d || "") + '</div><div class="k">' + k + '</div></div>';
+  let html = '<div class="goal-stats" style="margin-top:0">' +
+    st(gH(W.min), "Study hours vs last wk", dl(W.min, P.min, gH)) +
+    st(gH(W.cs) + " · " + gH(W.da), "CS · DA split") +
+    st(W.qs, "Questions", dl(W.qs, P.qs, v => v)) +
+    st(W.qs ? gPct(acc) : "—", "Accuracy", W.qs && P.qs ? dl(Math.round(100 * acc), Math.round(100 * pacc), v => v + "pt") : "") +
+    st(W.min ? gPct(W.math / W.min) : "—", "Maths share") +
+    st(W.min ? gPct(W.shared / W.min) : "—", "Shared CS+DA share") +
+    st(W.rev, "Revisions done") + st(W.days + "/7", "Days ≥ 1h") + '</div>' +
+    '<div class="clbl" style="margin-top:14px">Last 14 days vs ' + gH(tgt) + ' target</div><canvas id="g-cv-days" style="height:100px"></canvas>';
+  const weak = gWeakList().slice(0, 5);
+  html += '<div class="clbl" style="margin-top:14px">Weak topics</div>' + (weak.length ? weak.map(t => '<div class="gsub">• ' + gEsc(t.t) + ' — ' + gAccTxt(t) + (t.conf ? ', conf ' + t.conf + '/5' : "") + '</div>').join("") : '<div class="gsub">None flagged yet (needs ≥ 5 logged questions on a topic).</div>');
+  html += '<div class="clbl" style="margin-top:14px">Orders for next week</div>' + gOrders(W).map(o => '<div class="gsub">▸ ' + gEsc(o) + '</div>').join("");
+  box.innerHTML = html;
+  if ($("#g-week-d").open){
+    const per = gPerDay(), vals = [];
+    for (let i = 13; i >= 0; i--) vals.push(Math.min(1, (per[gAddDays(-i)] || 0) / tgt));
+    drawBars($("#g-cv-days"), vals);
+  }
+}
+function gFillSettings(){
+  const setv = (id, v) => { const e = $(id); if (e && document.activeElement !== e) e.value = v; };
+  setv("#g-set-cs", G.set["CS exam date"]); setv("#g-set-da", G.set["DA exam date"]);
+  setv("#g-set-hrs", G.set["Daily target hours"]); setv("#g-set-win", G.set["Study window"]);
+  gSegSet("g-set-conf", String(G.set["Dates confirmed"]).toLowerCase() === "yes" ? "yes" : "no");
+}
+/* one-line AIR 1 strip on the Today tab: study + work at one glance */
+function gRenderStrip(){
+  const el = $("#g-strip"); if (!el) return;
+  if (!G.loaded){ el.style.display = "none"; return; }
+  const d0 = todayStr(), tmin = G.log.filter(l => l.date === d0).reduce((s, l) => s + l.min, 0), nx = gNextItem();
+  el.style.display = "";
+  el.innerHTML = '<b>🎖️ AIR 1</b> ' + gH(tmin) + ' / ' + gH(gTargetMin()) + (nx ? ' · next: ' + gEsc(nx.it.t) : ' · mission ✓');
+}
+
+/* ---------- interactions ---------- */
+function gateOpen(){
+  if (!G.loaded) gHydrate();
+  gateRender(); gRenderStrip();
+  if (tokenValid() && Date.now() - G.stamp > 30000) gateLoad(false);
+}
+function gSetPaper(p){ G.paper = p; try{ localStorage.setItem("z1gpaper", p); }catch(e){} gRenderSyl(); }
+function gToggleSubj(i){ const k = G.subjKeys[i]; G.open[k] = !G.open[k]; gRenderSyl(); }
+function gSegSet(id, v){ const s = $("#" + id); if (!s) return; s.dataset.v = v || ""; s.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); }
+function gSegPick(b){ gSegSet(b.parentNode.id, b.dataset.v); if (b.parentNode.id === "gd-type") gTypeChanged(); }
+function gTypeChanged(){ $("#gd-rate-box").style.display = ($("#gd-type").dataset.v === "Revise" && G.cur) ? "" : "none"; }
+function gOpenItem(i){
+  const m = gMission(); if (!m || !m.items[i]) return;
+  const it = m.items[i];
+  if (it.k === "weekly-test"){ gOpenLog(null, { type: "Test", min: it.min, title: it.t }); return; }
+  const t = gFind(it.k);
+  if (!t){ toast("Topic no longer in the syllabus — tap ↻ Rebuild"); return; }
+  gOpenLog(t, { type: it.type, min: it.min });
+}
+function gOpenTopic(i){ const t = G.syl[i]; if (t) gOpenLog(t, {}); }
+function gOpenLog(t, o){
+  G.cur = t; G.curTitle = t ? t.t : (o.title || "Test");
+  $("#gd-title").textContent = G.curTitle;
+  $("#gd-sub").innerHTML = t ? gTag(t.p) + ' ' + gEsc(t.s) + ' · ' + t.status + (t.qs ? ' · ' + gAccTxt(t) : "") + (t.next ? ' · revise ' + t.next : "")
+                             : "Log the test here; record full mocks under Mock Tests too.";
+  gSegSet("gd-type", o.type || (t ? gTypeFor(t) : "Test"));
+  $("#gd-min").value = o.min || ""; $("#gd-qs").value = ""; $("#gd-cor").value = ""; $("#gd-note").value = "";
+  gSegSet("gd-conf", t && t.conf ? String(t.conf) : "");
+  gSegSet("gd-rate", "");
+  $("#gd-obj").textContent = gObjective(o.type || (t ? gTypeFor(t) : "Test"));
+  gTypeChanged();
+  $("#dlgGate").showModal();
+}
+async function gSaveLog(){
+  const type = $("#gd-type").dataset.v || "Learn";
+  const min = Math.round(gNum($("#gd-min").value)), qs = Math.round(gNum($("#gd-qs").value)), cor = Math.round(gNum($("#gd-cor").value));
+  const conf = gNum($("#gd-conf").dataset.v), rating = $("#gd-rate").dataset.v || "", note = $("#gd-note").value.trim();
+  if (min <= 0){ toast("Enter the minutes you actually studied"); return; }
+  if (qs < 0 || cor < 0 || cor > qs){ toast("Correct can't be more than questions attempted"); return; }
+  if (type === "Revise" && G.cur && !rating){ toast("Rate your recall — it sets the next revision date"); return; }
+  if (!tokenValid()){ toast("Signing you in — your entry stays here, tap Save again"); signIn(); return; }
+  const t = G.cur, d0 = todayStr(), btn = $("#gd-save");
+  btn.disabled = true;
+  try{
+    const p = t ? t.p : "BOTH", s = t ? t.s : "Weekly test", name = t ? t.t : G.curTitle;
+    await gAppend("log", [d0, p, s, name, type, min, qs, cor, rating, note]);
+    G.log.push({ date: d0, p, s, t: name, type, min, qs, cor, rating, note });
+    if (t){
+      t.min += min; t.qs += qs; t.cor += cor; if (conf) t.conf = conf; t.last = d0;
+      const step = () => G_INTERVALS[Math.min(t.rev, G_INTERVALS.length - 1)];
+      if (type === "Revise"){
+        if (rating === "Forgot"){ t.rev = 0; t.next = gAddDays(1); }
+        else if (rating === "Hard"){ t.next = gAddDays(Math.max(1, Math.round(step() / 2))); }
+        else { t.rev += rating === "Easy" ? 2 : 1; t.next = gAddDays(step()); }
+      } else if (!t.next || t.next <= d0){
+        t.next = gAddDays(1);                                  // first recall tomorrow, then 3-7-15-30-60-90
+      }
+      await gPutTopic(t);
+    }
+    gCacheSave(); bump("gateLog");
+    $("#dlgGate").close(); gateRender(); gRenderStrip();
+    toast("Logged ✓ +" + (min + 2 * cor + (type === "Revise" ? 15 : 0)) + " XP");
+  }catch(e){ toast(e.message); }
+  btn.disabled = false;
+}
+function gOpenMock(){
+  $("#gm-date").value = todayStr(); gSegSet("gm-paper", G.paper);
+  ["#gm-name","#gm-marks","#gm-att","#gm-cor","#gm-wr","#gm-weak"].forEach(s => $(s).value = "");
+  $("#gm-max").value = "100"; $("#gm-min").value = "180";
+  $("#dlgMock").showModal();
+}
+async function gSaveMock(){
+  const date = gNormDate($("#gm-date").value) || todayStr(), p = $("#gm-paper").dataset.v || "CS", name = $("#gm-name").value.trim() || "Mock";
+  const marks = gNum($("#gm-marks").value), max = gNum($("#gm-max").value) || 100, cor = Math.round(gNum($("#gm-cor").value)), wr = Math.round(gNum($("#gm-wr").value));
+  let att = Math.round(gNum($("#gm-att").value)); if (!att) att = cor + wr;
+  const min = Math.round(gNum($("#gm-min").value)), weak = $("#gm-weak").value.trim();
+  if ($("#gm-marks").value === ""){ toast("Enter the marks scored (after negative marking)"); return; }
+  if (marks > max){ toast("Marks can't exceed the maximum"); return; }
+  if (cor + wr > att){ toast("Correct + wrong can't exceed attempted"); return; }
+  if (!tokenValid()){ toast("Signing you in — tap Save again after"); signIn(); return; }
+  try{
+    await gAppend("mock", [date, p, name, marks, max, att, cor, wr, min, weak]);
+    G.mocks.push({ date, p, name, marks, max, att, cor, wr, min, weak });
+    G.mocks.sort((a, b) => a.date < b.date ? -1 : 1);
+    gCacheSave(); bump("gateMock");
+    $("#dlgMock").close(); gateRender(); toast("Mock recorded ✓ +100 XP");
+  }catch(e){ toast(e.message); }
+}
+async function gSaveSettings(){
+  if (!tokenValid()){ toast("Signing you in — tap Save again after"); signIn(); return; }
+  const win = $("#g-set-win").value.trim();
+  if (win && !/^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/.test(win)){ toast("Study window format: 06:00-23:00"); return; }
+  const vals = { "CS exam date": gNormDate($("#g-set-cs").value), "DA exam date": gNormDate($("#g-set-da").value),
+                 "Dates confirmed": $("#g-set-conf").dataset.v === "yes" ? "yes" : "no",
+                 "Daily target hours": String(Math.min(16, Math.max(1, gNum($("#g-set-hrs").value) || 10))),
+                 "Study window": win || "06:00-23:00" };
+  const keys = G.setRows.map(r => r[0]);
+  Object.keys(vals).forEach(k => { if (!keys.includes(k)) keys.push(k); });
+  const merged = {}; G.setRows.forEach(r => merged[r[0]] = r[1]); Object.assign(merged, vals);
+  G.setRows = keys.map(k => [k, merged[k] || ""]);
+  try{
+    await api(gURL("set", "A2:B" + (G.setRows.length + 1)) + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: G.setRows }) });
+    gApplySet(); gCacheSave(); gateRender(); gRenderStrip(); toast("AIR 1 settings saved ✓");
+  }catch(e){ toast(e.message); }
+}
+
+/* ---------- fit the mission into today's free Calendar gaps ---------- */
+async function gSchedule(){
+  const m = gMission(); if (!m){ toast("Load your data first"); return; }
+  if (!tokenValid()){ toast("Signing you in — tap again after"); signIn(); return; }
+  const d0 = todayStr(), left = m.items.filter(it => !gItemDone(it, d0));
+  if (!left.length){ toast("Nothing left — mission complete"); return; }
+  const [ws, we] = String(G.set["Study window"] || "06:00-23:00").split("-").map(s => s.trim());
+  const at = hm => { const [h, mi] = hm.split(":").map(Number); const d = new Date(); d.setHours(h, mi || 0, 0, 0); return d; };
+  const now = new Date(); now.setSeconds(0, 0); now.setMinutes(Math.ceil((now.getMinutes() + 1) / 15) * 15);
+  const winStart = new Date(Math.max(now, at(ws))), winEnd = at(we);
+  if (winStart >= winEnd){ toast("Study window for today is over (" + ws + "–" + we + ")"); return; }
+  let busy = [], already = new Set();
+  try{
+    const js = await api("https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=100" +
+      "&timeMin=" + encodeURIComponent(winStart.toISOString()) + "&timeMax=" + encodeURIComponent(winEnd.toISOString()));
+    (js.items || []).forEach(e => {
+      if (!e.start || !e.start.dateTime || e.transparency === "transparent" || e.status === "cancelled") return;
+      busy.push([new Date(e.start.dateTime), new Date(e.end.dateTime)]);
+      if ((e.summary || "").indexOf("🎖️ GATE") === 0) already.add(e.summary.replace(/ \(part \d+\)$/, ""));
+    });
+  }catch(e){ toast(e.message); return; }
+  busy.sort((a, b) => a[0] - b[0]);
+  // free gaps inside the window
+  const gaps = []; let cur = winStart;
+  busy.forEach(([s, e]) => { if (s > cur) gaps.push([new Date(cur), new Date(Math.min(s, winEnd))]); if (e > cur) cur = e; });
+  if (cur < winEnd) gaps.push([new Date(cur), winEnd]);
+  const title = it => "🎖️ GATE " + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " — " + it.t;
+  const todo = left.filter(it => !already.has(title(it)));
+  if (!todo.length){ toast("Remaining mission is already on your Calendar ✓"); return; }
+  const blocks = [], unplaced = [];
+  let g = 0;
+  todo.forEach(it => {
+    let need = it.min, part = 1;
+    while (need > 0 && g < gaps.length){
+      const [gs, ge] = gaps[g], room = (ge - gs) / 6e4;
+      if (room < 25){ g++; continue; }
+      const len = Math.min(need, room);
+      const end = new Date(gs.getTime() + len * 6e4);
+      blocks.push({ it, s: new Date(gs), e: end, part: (need > len || part > 1) ? part : 0 });
+      need -= len; part++;
+      gaps[g][0] = new Date(end.getTime() + 10 * 6e4);          // 10-min break
+    }
+    if (need > 0) unplaced.push(it.t + " (" + Math.round(need) + "m)");
+  });
+  if (!blocks.length){ toast("No free gap ≥ 25 min left today between " + ws + " and " + we); return; }
+  const hm = d => d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  const msg = "Add " + blocks.length + " study block(s) to Google Calendar in today's free gaps (" + hm(blocks[0].s) + " → " + hm(blocks[blocks.length - 1].e) + ")?" +
+              (unplaced.length ? "\n\nWon't fit today: " + unplaced.join(", ") : "");
+  if (!confirm(msg)) return;
+  try{
+    for (const b of blocks){
+      await api("https://www.googleapis.com/calendar/v3/calendars/primary/events", { method: "POST", body: JSON.stringify({
+        summary: title(b.it) + (b.part ? " (part " + b.part + ")" : ""),
+        description: b.it.s + " — " + gObjective(b.it.type) + "\nLog it in zerO1 → AIR 1 when done.",
+        start: { dateTime: b.s.toISOString() }, end: { dateTime: b.e.toISOString() },
+        reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 5 }] } }) });
+    }
+    bump("calBtn");
+    toast("✓ " + blocks.length + " blocks on Calendar" + (unplaced.length ? " · " + unplaced.length + " didn't fit" : ""), 4000);
+  }catch(e){ toast(e.message); }
+}
+
+/* ---------- coach: brief Claude with real numbers ---------- */
+function gBrief(q){
+  const d0 = todayStr(), W = gWeek(0), P = gWeek(7), tgt = gTargetMin() / 60;
+  const est = String(G.set["Dates confirmed"]).toLowerCase() !== "yes";
+  const done = p => G.syl.filter(t => gInPaper(t, p) && t.status === "Completed").length + "/" + G.syl.filter(t => gInPaper(t, p)).length;
+  const due = gDue(), overdue = due.filter(t => t.next < d0).length;
+  const weak = gWeakList().slice(0, 6).map(t => t.t + " (" + (t.p === "BOTH" ? "CS+DA" : t.p) + ", " + gAccTxt(t) + (t.conf ? ", conf " + t.conf + "/5" : "") + ")").join("; ") || "none flagged yet";
+  const mk = G.mocks.slice(-5).map(m => m.date + " " + m.p + " " + m.marks + "/" + m.max + ", " + m.att + " attempted, " + m.cor + " correct, " + m.wr + " wrong").join("; ") || "none yet";
+  const m = gMission(), left = m ? m.items.filter(it => !gItemDone(it, d0)).map(it => it.type + " " + it.min + "m: " + it.t).join("; ") : "-";
+  const acc = x => x.qs ? gPct(x.cor / x.qs) : "n/a";
+  return [
+    "You are my GATE 2027 coach: a disciplined, direct military training officer. No empty motivation — work from my data. Never invent syllabus facts, results or rank predictions; say clearly when you are unsure.",
+    "About me: preparing GATE CS and GATE DA 2027, target AIR 1 in both. Started 18 Nov 2026, ~" + tgt + " h/day alongside my work. Maths is my weakest area; Python and ML intermediate. I want to exploit overlap between the two papers. When teaching: start simple, build to GATE level, give hints before full solutions.",
+    "",
+    "MY DATA (zerO1 app, " + d0 + "):",
+    "- Days to exam: CS " + gDaysBetween(d0, G.set["CS exam date"]) + ", DA " + gDaysBetween(d0, G.set["DA exam date"]) + (est ? " (estimated dates)" : ""),
+    "- Syllabus (weighted): CS " + gPct(gProgress("CS")) + ", DA " + gPct(gProgress("DA")) + ". Topics completed: CS " + done("CS") + ", DA " + done("DA") + ".",
+    "- Last 7 days: " + gH(W.min) + " (target " + 7 * tgt + "h), CS " + gH(W.cs) + " / DA " + gH(W.da) + ", maths " + (W.min ? gPct(W.math / W.min) : "0%") + ", shared topics " + (W.min ? gPct(W.shared / W.min) : "0%") + ", " + W.qs + " questions at " + acc(W) + " accuracy, " + W.rev + " revisions.",
+    "- Previous 7 days: " + gH(P.min) + ", " + P.qs + " questions at " + acc(P) + ".",
+    "- Revision: " + due.length + " due, " + overdue + " overdue.",
+    "- Weak topics: " + weak,
+    "- Recent mocks: " + mk,
+    "- Remaining mission today: " + left,
+    "",
+    "MY REQUEST: " + (q || "Review my status and give me clear orders for the next 24 hours.")
+  ].join("\n");
+}
+function gCoach(){
+  if (!G.loaded){ toast("Load your data first"); return; }
+  const text = gBrief($("#g-q").value.trim());
+  const go = () => { toast("Brief copied — paste it into Claude", 3500); window.open("https://claude.ai/new", "_blank", "noopener"); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(go).catch(() => window.prompt("Copy this brief:", text));
+  else window.prompt("Copy this brief:", text);
+}

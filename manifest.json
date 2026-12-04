@@ -1,7 +1,7 @@
 {
   "name": "zerO1 — Daily Growth",
   "short_name": "zerO1",
-  "description": "Daily habit check-in, earnings log and streak — the 10Cr engine.",
+  "description": "Daily habit check-in, earnings log, streak and Operation AIR 1 (GATE 2027 CS + DA) — the 10Cr engine.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

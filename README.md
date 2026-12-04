@@ -6,9 +6,11 @@ The full system in one installable app — no Notion, no separate dashboard:
 - **Dashboard tab:** month earned vs target with ahead/behind pace chip, cumulative-₹-vs-pace line chart, discipline bars + 30-day heatmap, earnings-by-month chart
 - Data lives in one Google Sheet (`Log` tab = daily rows, `Targets` tab = monthly ₹ targets). Older v1 sheets are upgraded automatically (missing columns/tab added on first load).
 
+- **AIR 1 tab (Operation AIR 1 — GATE 2027, CS + DA):** see section below.
+
 **Architecture:** GitHub Pages (static hosting) → your Google Sheet (data) → Google Calendar/Tasks (native notifications on Pixel + Mac). Claude reads the same Sheet to mentor you. No server, ₹0 cost.
 
-**Files:** `index.html`, `manifest.json`, `sw.js`, `icon-192.png`, `icon-512.png`
+**Files:** `index.html`, `gate.js`, `manifest.json`, `sw.js`, `icon-192.png`, `icon-512.png`
 
 ## Security (personal-use model)
 
@@ -78,3 +80,27 @@ Open the app → ⚙︎ Settings → paste the same **Client ID** and **Spreadsh
 - **Asked to sign in again after ~1 hr / after a week:** normal (Testing mode tokens). One tap re-signs you in.
 - **Popup blocked:** allow popups for your app URL in Chrome.
 - **Nothing saves:** check you are signed in (⚙︎ → Sign out → Sign in again).
+
+---
+
+## Operation AIR 1 — GATE 2027 (CS + DA) · the 🎖️ AIR 1 tab
+
+Built for **overlap and time efficiency**: one plan for both papers that fits around work.
+
+- **Overlap first:** topics shared by both papers (linear algebra, probability, calculus basics, data structures, searching/sorting/graphs, DBMS core, aptitude) are tagged **CS+DA**. They are studied once and count for both papers, and the planner picks them first.
+- **Today's Mission (~10 h, adjustable):** due revisions → maths block (weak area) → CS core → DA core → weakest topic practice → aptitude, then filled with PYQ practice. Unfinished items carry over. If yesterday was under 50 % done, today's load drops 15 %. Sundays add a test.
+- **📅 Fit into my day:** reads today's Google Calendar and places the remaining blocks only in free gaps inside your study window (default 06:00–23:00). It splits blocks around meetings, adds 10-min breaks, sets 5-min reminders and lists anything that won't fit. Running it again doesn't duplicate blocks.
+- **Logging:** tap a mission item or topic, then enter minutes, questions and correct answers, plus confidence 1–5 and a mistake note. Status updates automatically:
+  Not Started → Learning → Practising → Revision → **Completed**. Completed needs 3+ revisions, 20+ questions, 70 %+ accuracy and confidence 4+, so watching a lecture never completes a topic. Under 50 % accuracy marks it **Needs Improvement**.
+- **Spaced revision:** first recall the next day, then 1 → 3 → 7 → 15 → 30 → 60 → 90 days. Recall rating: Forgot resets the ladder, Hard halves the step, Good moves up 1, Easy moves up 2.
+- **Mock tests:** marks after negatives, attempted/correct/wrong, time and weak areas. Shows CS and DA score trend, best score and accuracy.
+- **Weekly report:** hours vs target, CS/DA split, maths share, shared-topic share, questions, accuracy, revisions, days ≥ 1 h, a 14-day chart, weak topics and rule-based orders for next week.
+- **Discipline:** streak (days with ≥ 1 h logged), XP (1 per minute + 2 per correct answer + revisions + mocks), ranks Recruit → Field Marshal, milestone badges.
+- **Coach:** copies a brief with your real numbers plus your question and opens Claude. It's free, and no API key lives in the public app.
+- **Today tab strip:** one line showing GATE hours vs target and the next item, so work and study are visible together.
+
+**Data:** four tabs added automatically to the same Growth Log sheet on first open:
+`GATE Syllabus` (one row per topic — edit/add topics here; the app adapts), `GATE Log` (one row per session), `GATE Mocks`, `GATE Settings` (exam dates, daily hours, study window).
+Syllabus rows are seeded from the official GATE CS and DA syllabi (2025–26 editions). Check them against the GATE 2027 brochure when it is released. Exam dates default to estimates (6–7 Feb 2027) and show "est." until you set the official dates in **AIR 1 settings**.
+
+**Not included (deliberately):** voice coach, push notifications beyond Google Calendar reminders, and in-app AI chat (that would need a paid API key on a server). Calendar reminders are the notification system.
