@@ -34,6 +34,17 @@
     padding:9px 16px; text-align:center; min-width:74px; box-shadow:0 8px 26px rgba(255,158,196,.32)}
   .streak-badge .num{font-size:22px; font-weight:800; line-height:1}
   .streak-badge .lbl{font-size:9px; opacity:.82; margin-top:3px; text-transform:uppercase; letter-spacing:.07em}
+  .g-sb{background:linear-gradient(135deg,#ffd166,#ff8a5c); cursor:pointer}
+  .g-sb.risk{background:#2a2a36; color:#ffd166; box-shadow:inset 0 0 0 1.5px #ffd166}
+  .g-sb .num{font-size:18px}
+  .nrow{display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid rgba(255,255,255,.06)}
+  .nrow:first-child{border-top:none}
+  .nrow .nic{font-size:18px; line-height:1.2; width:22px; text-align:center; flex:none}
+  .nrow label{font-size:13.5px; font-weight:700; display:block}
+  .nrow.new label::after{content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--green); margin-left:6px; vertical-align:middle}
+  .nrow > .gsub{flex:none; margin-top:1px}
+  .tabbar button{position:relative}
+  .nbadge{position:absolute; top:4px; left:calc(50% + 8px); min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:#ff5c7a; color:#fff; font-size:10.5px; font-weight:800; line-height:17px; font-style:normal}
   .gear{background:none; border:none; color:var(--mut); font-size:20px; cursor:pointer; padding:4px}
   .card{background:linear-gradient(180deg,var(--card2),var(--card)); border-radius:16px; padding:18px;
     margin-bottom:14px; border:1px solid var(--border); border-left:3px solid var(--pink);
@@ -258,6 +269,7 @@
     <header>
       <div><h1>👣 zer<span>O1</span></h1><div class="sub" id="dateline">—</div></div>
       <div class="hright">
+        <div class="streak-badge g-sb" id="g-sbadge" style="display:none" onclick="switchTab('gate')"><div class="num">🔥<span id="g-streak">0</span></div><div class="lbl" id="g-slbl">AIR 1</div></div>
         <div class="streak-badge"><div class="num" id="streak">0</div><div class="lbl">Day streak</div></div>
         <button class="gear" onclick="openSettings()">⚙︎</button>
       </div>
@@ -342,6 +354,11 @@
         <div id="g-syl"></div>
       </details>
 
+      <details class="card c-red" id="g-off-d">
+        <summary><h2 style="margin:0"><span>📢 GATE 2027 official</span></h2><span class="pill" id="g-opill"></span></summary>
+        <div id="g-off"></div>
+      </details>
+
       <details class="card c-red" id="g-mocks-d" ontoggle="gateRender()">
         <summary><h2 style="margin:0"><span>Mock Tests</span></h2><span class="pill" style="background:rgba(124,196,255,.14); color:var(--blue)" onclick="event.preventDefault(); gOpenMock()">＋ Add</span></summary>
         <div id="g-mocks"></div>
@@ -353,10 +370,10 @@
       </details>
 
       <details class="card c-blue">
-        <summary><h2 style="margin:0"><span>Coach</span></h2></summary>
-        <div class="note" style="margin-bottom:8px">Sends Claude a brief with your real numbers (hours, accuracy, weak topics, mocks, today's mission) plus your question. Free, no API key in the app.</div>
+        <summary><h2 style="margin:0"><span>AIR-1 Mentor</span></h2></summary>
+        <div class="note" style="margin-bottom:8px">Your mentor for anything: doubts, teaching from zero, PYQ strategy, GATE procedure, stress and routine. <b>Brief</b> copies your real numbers (hours, accuracy, weak topics, mocks, today's mission) with your question — paste it into the Mentor so it advises from your data.</div>
         <textarea id="g-q" rows="2" placeholder="e.g. Teach eigenvalues from zero · Quiz me on deadlock · Analyse my week"></textarea>
-        <div class="btns"><button class="btn" onclick="gCoach()">Brief Claude ↗</button></div>
+        <div class="btns"><button class="btn" onclick="gCoach()">Brief + open Mentor ↗</button></div>
       </details>
 
       <details class="card">
@@ -374,7 +391,7 @@
           <div><label class="f">Study window</label><input type="text" id="g-set-win" placeholder="06:00-23:00"></div>
         </div>
         <div class="btns"><button class="btn ghost" onclick="gateLoad(true)">↻ Sync</button><button class="btn" onclick="gSaveSettings()">Save</button></div>
-        <div class="note" style="margin-top:10px">Data lives in your Growth Log sheet: tabs <b>GATE Syllabus · GATE Log · GATE Mocks · GATE Settings</b>. Add or edit topics directly in <b>GATE Syllabus</b> — the app adapts. Topics are seeded from the official GATE CS &amp; DA syllabus (2025–26); check them against the GATE 2027 brochure when it's out.</div>
+        <div class="note" style="margin-top:10px">Data lives in your Growth Log sheet: tabs <b>GATE Syllabus · GATE Log · GATE Mocks · GATE Settings</b>. Add or edit topics directly in <b>GATE Syllabus</b> — the app adapts. Topics match the official GATE 2027 CS &amp; DA syllabus (IIT Madras); official changes are applied automatically after the weekly check.</div>
       </details>
       </div></div>
     </div>
@@ -382,6 +399,12 @@
     <!-- DASHBOARD TAB -->
     <div id="tab-dash" style="display:none">
       <div class="cols"><div class="col">
+      <div class="card c-blue" id="g-notes-card" style="display:none">
+        <h2><span>🔔 Day progress · AIR 1</span> <span class="pill" id="g-npill"></span></h2>
+        <div id="g-nsum"></div>
+        <div id="g-notes" style="margin-top:12px"></div>
+        <div class="btns"><button class="btn ghost" id="g-nperm" onclick="gNotifyPerm()">🔔 Also pop these up as phone alerts</button></div>
+      </div>
       <div class="card c-yellow">
         <h2><span id="d-month">This month</span> <span id="d-chip"></span></h2>
         <div class="goal-top">
@@ -537,7 +560,7 @@
   <div class="in">
     <button id="tb-today" class="on" onclick="switchTab('today')"><b>☑︎</b>Today</button>
     <button id="tb-gate" onclick="switchTab('gate')"><b>🎖️</b>AIR 1</button>
-    <button id="tb-dash" onclick="switchTab('dash')"><b>📈</b>Dashboard</button>
+    <button id="tb-dash" onclick="switchTab('dash')"><b>📈</b>Dashboard<i class="nbadge" id="g-nbadge" style="display:none"></i></button>
     <a id="tb-mentors" href="https://claude.ai/artifact/GB6Vbdv3CCKzgW19sGbwgG" target="_blank" rel="noopener"><b>📚</b>Mentors</a>
   </div>
 </nav>
@@ -1270,6 +1293,7 @@ function calcStreak(){
 
 /* ---------- dashboard ---------- */
 function renderDash(){
+  if (typeof gRenderNotes === "function") gRenderNotes();
   const map = dayMap();
   const now = new Date();
   const mKey = todayStr().slice(0,7);

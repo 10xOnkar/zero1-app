@@ -110,3 +110,9 @@ Built for **overlap and time efficiency**: one plan for both papers that fits ar
 Syllabus rows are seeded from the official GATE CS and DA syllabi (2025–26 editions). Check them against the GATE 2027 brochure when it is released. Exam dates default to estimates (6–7 Feb 2027) and show "est." until you set the official dates in **AIR 1 settings**.
 
 **Not included (deliberately):** voice coach, push notifications beyond Google Calendar reminders, and in-app AI chat (that would need a paid API key on a server). Calendar reminders are the notification system.
+
+### AIR 1 — v21 additions
+- **AIR 1 streak** (header badge on every tab): a day counts when you log at least half your daily target (3 h at 6 h/day). Turns outlined "at risk" until today is secured.
+- **Day progress feed** (Dashboard, top card + red badge on the tab): morning orders, 25/50/75/100 % of target, streak secured, mission/checklist complete, check-ins at 13:00 / 17:00 / 21:00, official GATE notices and key dates. Optional phone pop-ups (browser notification permission). Calendar study blocks also carry a 5-minute Google Calendar reminder, which works even when zerO1 is closed.
+- **Official GATE 2027 info** — `gate-info.json`: dates, pattern, notices and syllabus changes from gate2027.iitm.ac.in, refreshed weekly by the Claude scheduled task `gate-2027-watch`. The app applies syllabus renames/additions (progress kept) and official paper-wise exam dates to the Sheet once.
+- **AIR-1 Mentor** — a private claude.ai page (Claude-powered) for doubts, teaching from zero, quizzes, strategy, GATE procedure and non-academic help; AIR 1 → Coach copies your live numbers and opens it.

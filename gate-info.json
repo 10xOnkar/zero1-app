@@ -1,0 +1,146 @@
+{
+  "updated": "2026-12-04",
+  "checkedBy": "Claude (weekly task gate-2027-watch)",
+  "source": "https://gate2027.iitm.ac.in/",
+  "organiser": "IIT Madras",
+  "exam": {
+    "window": [
+      "2027-02-06",
+      "2027-02-21"
+    ],
+    "days": [
+      "2027-02-06",
+      "2027-02-07",
+      "2027-02-13",
+      "2027-02-14",
+      "2027-02-20",
+      "2027-02-21"
+    ],
+    "csDate": "",
+    "daDate": "",
+    "paperScheduleOut": false,
+    "note": "Paper-wise schedule not yet published. Exam days: 6, 7, 13, 14, 20, 21 Feb 2027."
+  },
+  "dates": [
+    {
+      "date": "2026-12-05",
+      "label": "Application rectification window closes (per site banner)",
+      "url": "https://gate2027.iitm.ac.in/"
+    },
+    {
+      "date": "2027-01-04",
+      "label": "Exam city allotment notification",
+      "url": "https://gate2027.iitm.ac.in/important_dates"
+    },
+    {
+      "date": "",
+      "label": "Admit card download — TBA",
+      "url": "https://gate2027.iitm.ac.in/important_dates"
+    },
+    {
+      "date": "2027-02-06",
+      "label": "GATE 2027 exams begin (6, 7, 13, 14, 20, 21 Feb)",
+      "url": "https://gate2027.iitm.ac.in/important_dates"
+    },
+    {
+      "date": "2027-03-19",
+      "label": "Results announced (score valid 3 years)",
+      "url": "https://gate2027.iitm.ac.in/important_dates"
+    }
+  ],
+  "pattern": "CBT, 3 h, 65 Qs / 100 marks: General Aptitude 15 + subject 85 (CS: 13 of the 85 are Engineering Maths). MCQ / MSQ / NAT. Wrong MCQ: −1/3 (1-mark), −2/3 (2-mark). No negative and no partial marks for MSQ / NAT. CS + DA is an allowed two-paper combination.",
+  "notices": [
+    {
+      "id": "2026-11-26-mock",
+      "date": "2026-11-26",
+      "title": "Official GATE 2027 mock test links are live",
+      "url": "https://gate2027.iitm.ac.in/notifications"
+    },
+    {
+      "id": "2026-09-19-digi",
+      "date": "2026-09-19",
+      "title": "Do not delete your DigiLocker account — all GATE 2027 communication goes through it",
+      "url": "https://gate2027.iitm.ac.in/notifications"
+    },
+    {
+      "id": "2026-07-20-syl",
+      "date": "2026-07-20",
+      "title": "GATE 2027 syllabi revised — CS Networks trimmed; AIR 1 topic list updated to match",
+      "url": "https://gate2027.iitm.ac.in/exam_papers_and_syllabus"
+    }
+  ],
+  "syllabus": {
+    "version": "2027.1",
+    "summary": "Matched to the official GATE 2027 CS and DA syllabi (IIT Madras, Jul 2026). CS Networks: ARP, DHCP, ICMP, UDP, SMTP, FTP, e-mail and flooding are no longer listed. CS COA wording updated. DA adds 'introduction to graph theory'.",
+    "rename": [
+      [
+        "CS",
+        "Computer Networks",
+        "Layering: OSI & TCP/IP",
+        "Principles of layering"
+      ],
+      [
+        "CS",
+        "Computer Networks",
+        "Packet, circuit & virtual-circuit switching",
+        "Switching (circuit, packet, virtual circuit) & performance metrics"
+      ],
+      [
+        "CS",
+        "Computer Networks",
+        "Data link: framing, error detection, MAC, Ethernet bridging",
+        "Data link: error detection, MAC, Ethernet"
+      ],
+      [
+        "CS",
+        "Computer Networks",
+        "Routing: shortest path, flooding, distance vector, link state",
+        "Routing: distance vector & link state"
+      ],
+      [
+        "CS",
+        "Computer Networks",
+        "IP: fragmentation, IPv4, CIDR, ARP, DHCP, ICMP, NAT",
+        "IPv4: fragmentation, CIDR, NAT"
+      ],
+      [
+        "CS",
+        "Computer Networks",
+        "Transport: flow & congestion control, UDP, TCP, sockets",
+        "TCP: flow & congestion control, socket API"
+      ],
+      [
+        "CS",
+        "Computer Networks",
+        "Application: DNS, SMTP, HTTP, FTP, email",
+        "DNS & HTTP"
+      ],
+      [
+        "CS",
+        "Computer Organization",
+        "ALU, data path & control unit",
+        "ALU & control unit (hardwired, microprogrammed)"
+      ],
+      [
+        "CS",
+        "Computer Organization",
+        "Cache memory",
+        "Cache memory & mapping"
+      ],
+      [
+        "CS",
+        "Computer Organization",
+        "Main & secondary memory",
+        "Memory interfacing & hierarchy (performance)"
+      ]
+    ],
+    "add": [
+      [
+        "DA",
+        "Algorithms",
+        "Introduction to graph theory"
+      ]
+    ],
+    "drop": []
+  }
+}

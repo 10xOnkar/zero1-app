@@ -19,10 +19,10 @@ const G_INTERVALS = [1, 3, 7, 15, 30, 60, 90];          // spaced-revision ladde
 const G_W = { "Not Started":0, "Learning":.25, "Practising":.5, "Needs Improvement":.4, "Revision":.75, "Completed":1 };
 const G_SCLS = { "Not Started":"s0", "Learning":"s1", "Practising":"s2", "Revision":"s3", "Completed":"s4", "Needs Improvement":"s5" };
 const G_RANKS = ["Recruit","Cadet","Private","Lance Corporal","Corporal","Sergeant","Staff Sergeant","Lieutenant","Captain","Major","Lt Colonel","Colonel","Brigadier","General","Field Marshal"];
-const G_DEFAULT_SET = [["CS exam date","2027-02-06"],["DA exam date","2027-02-07"],["Dates confirmed","no"],["Daily target hours","10"],["Study window","06:00-23:00"],["Auto-plan Calendar","yes"],["Prep start","2026-11-18"]];
+const G_DEFAULT_SET = [["CS exam date","2027-02-06"],["DA exam date","2027-02-07"],["Dates confirmed","no"],["Daily target hours","6"],["Study window","06:00-23:00"],["Auto-plan Calendar","yes"],["Prep start","2026-11-18"]];
 
-/* Syllabus seed — from the official GATE CS and GATE DA syllabi (2025–26 brochures).
-   Verify against the GATE 2027 brochure when it is released; edit rows in the Sheet and the app adapts.
+/* Syllabus seed — matched to the official GATE 2027 CS and DA syllabi (IIT Madras, Jul 2026).
+   Later official changes arrive through gate-info.json (checked weekly) and are applied to the Sheet once.
    p: CS | DA | BOTH (BOTH = studied once, counts for both papers). Row order = study priority.
    pool decides which daily mission block picks the topic. */
 const G_SYL = [
@@ -43,13 +43,14 @@ const G_SYL = [
   { p:"CS", s:"Data Structures", pool:"cs", t:["Arrays & binary heaps","Graphs: representation"] },
   { p:"CS", s:"Algorithms", pool:"cs", t:["Asymptotic time & space complexity","Greedy algorithms","Dynamic programming","Minimum spanning trees"] },
   { p:"CS", s:"Digital Logic", pool:"cs", t:["Boolean algebra & minimization","Combinational circuits","Sequential circuits","Number representation & computer arithmetic"] },
-  { p:"CS", s:"Computer Organization", pool:"cs", t:["Machine instructions & addressing modes","ALU, data path & control unit","Instruction pipelining & hazards","Cache memory","Main & secondary memory","I/O: interrupts & DMA"] },
+  { p:"CS", s:"Computer Organization", pool:"cs", t:["Machine instructions & addressing modes","ALU & control unit (hardwired, microprogrammed)","Instruction pipelining & hazards","Cache memory & mapping","Memory interfacing & hierarchy (performance)","I/O: interrupts & DMA"] },
   { p:"CS", s:"Operating Systems", pool:"cs", t:["System calls, processes & threads","IPC, concurrency & synchronization","Deadlock","CPU & I/O scheduling","Memory management & virtual memory","File systems"] },
   { p:"CS", s:"Databases", pool:"cs", t:["Transactions & concurrency control"] },
   { p:"CS", s:"Theory of Computation", pool:"cs", t:["Regular expressions & finite automata","Regular languages & pumping lemma","Context-free grammars & PDAs","Context-free languages","Turing machines & undecidability"] },
-  { p:"CS", s:"Computer Networks", pool:"cs", t:["Layering: OSI & TCP/IP","Packet, circuit & virtual-circuit switching","Data link: framing, error detection, MAC, Ethernet bridging","Routing: shortest path, flooding, distance vector, link state","IP: fragmentation, IPv4, CIDR, ARP, DHCP, ICMP, NAT","Transport: flow & congestion control, UDP, TCP, sockets","Application: DNS, SMTP, HTTP, FTP, email"] },
+  { p:"CS", s:"Computer Networks", pool:"cs", t:["Principles of layering","Switching (circuit, packet, virtual circuit) & performance metrics","Data link: error detection, MAC, Ethernet","Routing: distance vector & link state","IPv4: fragmentation, CIDR, NAT","TCP: flow & congestion control, socket API","DNS & HTTP"] },
   { p:"CS", s:"Compiler Design", pool:"cs", t:["Lexical analysis","Parsing","Syntax-directed translation","Runtime environments","Intermediate code generation","Local optimisation","Data-flow analysis: constant propagation, liveness, CSE"] },
   // ---- DA core
+  { p:"DA", s:"Algorithms", pool:"da", t:["Introduction to graph theory"] },
   { p:"DA", s:"Programming in Python", pool:"da", t:["Python: types, control flow & functions","Python: lists, dicts & code tracing"] },
   { p:"DA", s:"Machine Learning", pool:"da", t:["Simple & multiple linear regression","Ridge regression","Logistic regression","k-nearest neighbours","Naive Bayes classifier","Linear discriminant analysis","Support vector machines","Decision trees","Bias–variance & cross-validation (LOO, k-fold)","Multi-layer perceptron & feed-forward networks","Clustering: k-means / k-medoid","Hierarchical clustering (single / complete linkage)","Dimensionality reduction & PCA"] },
   { p:"DA", s:"Artificial Intelligence", pool:"da", t:["Uninformed search","Informed search","Adversarial search","Propositional & predicate logic","Conditional independence representation","Exact inference: variable elimination","Approximate inference: sampling"] },
@@ -75,7 +76,7 @@ function gNormDate(v){
 }
 function gAddDays(n, base){ const d = base ? new Date(base + "T00:00:00") : new Date(); d.setDate(d.getDate() + n); return fmt(d); }
 function gDaysBetween(a, b){ return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5); }
-function gTargetMin(){ return Math.round((gNum(G.set["Daily target hours"]) || 10) * 60); }
+function gTargetMin(){ return Math.round((gNum(G.set["Daily target hours"]) || 6) * 60); }
 function gPoolOf(p, s){
   const d = G_SYL.find(x => x.p === p && x.s === s);
   if (d) return d.pool;
@@ -138,7 +139,7 @@ async function gEnsureTabs(){
 function gParse(syl, log, mock, set){
   G.syl = [];
   (syl || []).forEach((r, i) => {
-    if (!r || !r[2]) return;
+    if (!r || !r[2] || String(r[3] || "").trim() === "Dropped") return;      // removed from the official syllabus
     let p = String(r[0] || "CS").trim().toUpperCase(); if (!["CS","DA","BOTH"].includes(p)) p = "CS";
     const t = { row: i + 2, p, s: String(r[1] || "Other").trim(), t: String(r[2]).trim(), conf: gNum(r[4]), min: gNum(r[5]), qs: gNum(r[6]),
                 cor: gNum(r[7]), rev: gNum(r[8]), last: gNormDate(r[9]), next: gNormDate(r[10]) };
@@ -181,7 +182,10 @@ async function gateLoad(manual){
     gParse(v[0], v[1], v[2], v[3]);
     G.loaded = true; G.stamp = Date.now();
     await gCalLoad();
-    gCacheSave(); gateRender(); gRenderStrip();
+    gCacheSave();
+    if (!G.info) await gInfoLoad();
+    await gApplyInfo();
+    gateRender(); gRenderStrip();
     if (gAuto()) gCalSync(true);
     if (manual) toast("AIR 1 data synced ↻");
   }catch(e){ if (manual) toast(e.message); else setStatus("⚠ AIR 1: " + e.message, true); }
@@ -308,17 +312,22 @@ function gXP(){
   return Math.round(x + 100 * G.mocks.length);
 }
 function gPerDay(){ const per = {}; G.log.forEach(l => per[l.date] = (per[l.date] || 0) + l.min); return per; }
+function gStreakMin(){ return Math.round(gTargetMin() * 0.5); }        // a streak day = at least half the daily target
 function gStreak(){
-  const per = gPerDay();
+  const per = gPerDay(), need = gStreakMin();
   let d = todayStr(), s = 0;
-  if (!(per[d] >= 60)) d = gAddDays(-1);
-  while (per[d] >= 60){ s++; d = gAddDays(-1, d); }
+  if (!(per[d] >= need)) d = gAddDays(-1);
+  while (per[d] >= need){ s++; d = gAddDays(-1, d); }
   return s;
+}
+function gStreakState(){
+  const d0 = todayStr(), per = gPerDay(), need = gStreakMin(), today = per[d0] || 0;
+  return { n: gStreak(), safe: today >= need, left: Math.max(0, need - today), need };
 }
 function gBestStreak(){
   const per = gPerDay();
   let best = 0, cur = 0, prev = null;
-  Object.keys(per).filter(d => per[d] >= 60).sort().forEach(d => { cur = prev && gDaysBetween(prev, d) === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = d; });
+  Object.keys(per).filter(d => per[d] >= gStreakMin()).sort().forEach(d => { cur = prev && gDaysBetween(prev, d) === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = d; });
   return best;
 }
 function gBadges(){
@@ -340,7 +349,7 @@ function gWeek(off){
   L.forEach(l => per[l.date] = (per[l.date] || 0) + l.min);
   return { start, end, min: sum(l => l.min), qs: sum(l => l.qs), cor: sum(l => l.cor), cs: sp.cs, da: sp.da,
            math: sum(l => gPoolOf(l.p, l.s) === "math" ? l.min : 0), shared: sum(l => l.p === "BOTH" ? l.min : 0),
-           days: Object.values(per).filter(v => v >= 60).length, rev: L.filter(l => l.type === "Revise").length,
+           days: Object.values(per).filter(v => v >= gStreakMin()).length, rev: L.filter(l => l.type === "Revise").length,
            mocks: G.mocks.filter(m => m.date >= start && m.date <= end) };
 }
 function gOrders(W){
@@ -361,7 +370,7 @@ function gOrders(W){
 function gVisible(){ const el = $("#tab-gate"); return el && el.style.display !== "none"; }
 function gateRender(){
   if (!gVisible()) return;
-  gRenderHead(); gRenderChecklist(); gRenderMission(); gRenderCal(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
+  gRenderHead(); gRenderChecklist(); gRenderMission(); gRenderCal(); gRenderOfficial(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
 }
 function gRenderHead(){
   const box = $("#g-head");
@@ -375,14 +384,14 @@ function gRenderHead(){
   const est = String(G.set["Dates confirmed"]).toLowerCase() !== "yes";
   const TL = G.log.filter(l => l.date === d0), tmin = TL.reduce((s, l) => s + l.min, 0), sp = gSplit(TL);
   const xp = gXP(), L = Math.floor(Math.sqrt(xp / 600)) + 1, rank = G_RANKS[Math.min(L - 1, G_RANKS.length - 1)];
-  const cs = gProgress("CS"), da = gProgress("DA");
+  const cs = gProgress("CS"), da = gProgress("DA"), ss = gStreakState();
   const nx = gNextItem();
   const badges = gBadges(), got = badges.filter(b => b.ok), nextB = badges.filter(b => !b.ok).sort((a, b) => b.v / b.g - a.v / a.g)[0];
   const line = (lbl, v, txt, cls) => '<div class="gline"><span>' + lbl + '</span><div class="bar"><i class="' + (cls || "") + '" style="width:' + Math.min(100, 100 * v) + '%"></i></div><b>' + txt + '</b></div>';
   box.innerHTML =
     '<h2><span>Operation AIR 1 · GATE 2027</span><span class="chip up">Lv ' + L + ' · ' + rank + '</span></h2>' +
     '<div class="ghead"><div><div class="gbig">' + (csD >= 0 ? "T−" + csD : "Done") + '</div><div class="gsub">days to CS · DA ' + (daD >= 0 ? "T−" + daD : "done") + (est ? ' · <span title="Set the official dates in AIR 1 settings">est. dates</span>' : "") + '</div></div>' +
-    '<div class="gright"><div class="gbig2">🔥 ' + gStreak() + '</div><div class="gsub">days ≥ 1h</div></div></div>' +
+    '<div class="gright"><div class="gbig2">🔥 ' + ss.n + '</div><div class="gsub">' + (ss.safe ? "streak · today ✓" : "streak · " + gH(ss.left) + " to keep it") + '</div></div></div>' +
     line("Today", tmin / tgt, gH(tmin) + " / " + gH(tgt), "y") +
     line("CS", cs, gPct(cs)) + line("DA", da, gPct(da), "p") +
     '<div class="gsub" style="margin-top:6px">Today CS ' + gH(sp.cs) + ' · DA ' + gH(sp.da) + ' · ' + xp.toLocaleString("en-IN") + ' XP</div>' +
@@ -504,12 +513,13 @@ function gFillSettings(){
 }
 /* one-line AIR 1 strip on the Today tab: study + work at one glance */
 function gRenderStrip(){
-  gRenderChecklist();
+  gRenderChecklist(); gRenderBadge();
   const el = $("#g-strip"); if (!el) return;
   if (!G.loaded){ el.style.display = "none"; return; }
   const d0 = todayStr(), tmin = G.log.filter(l => l.date === d0).reduce((s, l) => s + l.min, 0), nx = gNextItem();
   el.style.display = "";
   const nb = G.cal.events.filter(e => e.study && !e.done && e.e > new Date())[0];
+  gNotifyCheck();
   el.innerHTML = '<b>🎖️ AIR 1</b> ' + gH(tmin) + ' / ' + gH(gTargetMin()) + (nb ? ' · next block ' + gHM(nb.s) : "") + (nx ? ' · ' + gEsc(nx.it.t) : ' · mission ✓');
 }
 
@@ -636,22 +646,26 @@ async function gSaveMock(){
     $("#dlgMock").close(); gateRender(); toast("Mock recorded ✓ +100 XP");
   }catch(e){ toast(e.message); }
 }
+async function gPutSettings(vals){
+  const keys = G.setRows.map(r => r[0]);
+  Object.keys(vals).forEach(k => { if (!keys.includes(k)) keys.push(k); });
+  const merged = {}; G.setRows.forEach(r => merged[r[0]] = r[1]); Object.assign(merged, vals);
+  const rows = keys.map(k => [k, merged[k] || ""]);
+  await api(gURL("set", "A2:B" + (rows.length + 1)) + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: rows }) });
+  G.setRows = rows; gApplySet(); gCacheSave();
+}
 async function gSaveSettings(){
   if (!tokenValid()){ toast("Signing you in — tap Save again after"); signIn(); return; }
   const win = $("#g-set-win").value.trim();
   if (win && !/^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/.test(win)){ toast("Study window format: 06:00-23:00"); return; }
   const vals = { "CS exam date": gNormDate($("#g-set-cs").value), "DA exam date": gNormDate($("#g-set-da").value),
                  "Dates confirmed": $("#g-set-conf").dataset.v === "yes" ? "yes" : "no",
-                 "Daily target hours": String(Math.min(16, Math.max(1, gNum($("#g-set-hrs").value) || 10))),
+                 "Daily target hours": String(Math.min(16, Math.max(1, gNum($("#g-set-hrs").value) || 6))),
                  "Study window": win || "06:00-23:00",
                  "Auto-plan Calendar": $("#g-set-auto").dataset.v === "no" ? "no" : "yes" };
-  const keys = G.setRows.map(r => r[0]);
-  Object.keys(vals).forEach(k => { if (!keys.includes(k)) keys.push(k); });
-  const merged = {}; G.setRows.forEach(r => merged[r[0]] = r[1]); Object.assign(merged, vals);
-  G.setRows = keys.map(k => [k, merged[k] || ""]);
   try{
-    await api(gURL("set", "A2:B" + (G.setRows.length + 1)) + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: G.setRows }) });
-    gApplySet(); gCacheSave(); gateRender(); gRenderStrip(); toast("AIR 1 settings saved ✓");
+    await gPutSettings(vals);
+    gateRender(); gRenderStrip(); toast("AIR 1 settings saved ✓");
     if (gAuto()) gCalSync(true);
   }catch(e){ toast(e.message); }
 }
@@ -886,7 +900,7 @@ function gBrief(q){
   const m = gMission(), left = m ? m.items.filter(it => !gItemDone(it, d0)).map(it => it.type + " " + it.min + "m: " + it.t).join("; ") : "-";
   const acc = x => x.qs ? gPct(x.cor / x.qs) : "n/a";
   return [
-    "You are my GATE 2027 coach: a disciplined, direct military training officer. No empty motivation — work from my data. Never invent syllabus facts, results or rank predictions; say clearly when you are unsure.",
+    "MY zerO1 BRIEF — mentor, use these numbers. Be direct, work from my data, never invent official GATE facts; send me to gate2027.iitm.ac.in when unsure.",
     "About me: preparing GATE CS and GATE DA 2027, target AIR 1 in both. Started 18 Nov 2026, ~" + tgt + " h/day alongside my work. Maths is my weakest area; Python and ML intermediate. I want to exploit overlap between the two papers. When teaching: start simple, build to GATE level, give hints before full solutions.",
     "",
     "MY DATA (zerO1 app, " + d0 + "):",
@@ -902,10 +916,211 @@ function gBrief(q){
     "MY REQUEST: " + (q || "Review my status and give me clear orders for the next 24 hours.")
   ].join("\n");
 }
+const G_MENTOR_URL = "https://claude.ai/artifact/EMfMw2rhxLTq2uLFbgcPpv";   // AIR-1 Mentor page on claude.ai (set on deploy)
 function gCoach(){
   if (!G.loaded){ toast("Load your data first"); return; }
   const text = gBrief($("#g-q").value.trim());
-  const go = () => { toast("Brief copied — paste it into Claude", 3500); window.open("https://claude.ai/new", "_blank", "noopener"); };
+  const go = () => { toast("Brief copied — paste it into the Mentor", 3500); window.open(G_MENTOR_URL || "https://claude.ai/new", "_blank", "noopener"); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(go).catch(() => window.prompt("Copy this brief:", text));
   else window.prompt("Copy this brief:", text);
 }
+
+
+/* ---------- official GATE 2027 info ----------
+   gate-info.json sits next to the app and is refreshed weekly by a Claude scheduled task that reads
+   gate2027.iitm.ac.in. The app shows its dates and notices, and applies its syllabus changes and the
+   paper-wise exam dates to your Sheet once (your progress on a renamed topic is kept). */
+G.info = null;
+async function gInfoLoad(){
+  try{
+    const r = await fetch("./gate-info.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    G.info = await r.json();
+    try{ localStorage.setItem("z1ginfo", JSON.stringify(G.info)); }catch(e){}
+  }catch(e){
+    try{ G.info = JSON.parse(localStorage.getItem("z1ginfo") || "null"); }catch(_){ G.info = null; }
+  }
+}
+async function gApplyInfo(){
+  const I = G.info;
+  if (!I || !G.loaded || !tokenValid()) return;
+  const msgs = [], vals = {}, S = I.syllabus || {}, E = I.exam || {};
+  try{
+    if (S.version && String(G.set["Syllabus version"] || "") !== S.version){
+      const ren = {};
+      for (const [p, s, o, n] of (S.rename || [])){
+        const t = G.syl.find(x => x.p === p && x.s === s && x.t === o);
+        if (!t || G.syl.some(x => x.p === p && x.s === s && x.t === n)) continue;
+        ren[gKey(t)] = p + "|" + s + "|" + n; t.t = n; await gPutTopic(t);
+      }
+      const adds = (S.add || []).filter(([p, s, t]) => !G.syl.some(x => x.p === p && x.s === s && x.t === t));
+      if (adds.length){
+        const res = await api(gURL("syl", "A1") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+          { method: "POST", body: JSON.stringify({ values: adds.map(([p, s, t]) => [p, s, t, "Not Started", "", 0, 0, 0, 0, "", ""]) }) });
+        const m = /![A-Z]+(\d+)/.exec((res.updates || {}).updatedRange || ""); let row = m ? +m[1] : 0;
+        adds.forEach(([p, s, t]) => { const o = { row: row ? row++ : 0, p, s, t, conf: 0, min: 0, qs: 0, cor: 0, rev: 0, last: "", next: "" };
+          o.pool = gPoolOf(p, s); o.status = gStatus(o); G.syl.push(o); });
+      }
+      let dropped = 0;
+      for (const [p, s, t] of (S.drop || [])){
+        const x = G.syl.find(y => y.p === p && y.s === s && y.t === t); if (!x) continue;
+        await api(gURL("syl", "D" + x.row) + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: [["Dropped"]] }) });
+        G.syl = G.syl.filter(y => y !== x); dropped++;
+      }
+      // keep today's (and yesterday's) mission pointing at the renamed topics
+      [todayStr(), gAddDays(-1)].forEach(d => { const mm = gReadMission(d); if (!mm) return; let ch = false;
+        mm.items.forEach(it => { if (ren[it.k]){ it.k = ren[it.k]; it.t = it.k.split("|")[2]; ch = true; } });
+        mm.items = mm.items.filter(it => it.k === "weekly-test" || gFind(it.k));
+        if (ch || dropped) try{ localStorage.setItem(gMKey(d), JSON.stringify(mm)); }catch(e){} });
+      const nR = Object.keys(ren).length;
+      if (nR || adds.length || dropped) msgs.push("Syllabus updated to GATE 2027 (" + [nR && nR + " renamed", adds.length && adds.length + " added", dropped && dropped + " removed"].filter(Boolean).join(", ") + ")");
+      if (!G.set["Syllabus version"] && String(G.set["Daily target hours"]) === "10") vals["Daily target hours"] = "6";   // one-time: your 6 h decision
+      vals["Syllabus version"] = S.version;
+    }
+    const conf = String(G.set["Dates confirmed"]).toLowerCase() === "yes";
+    if (!conf && E.paperScheduleOut && (E.csDate || E.daDate)){
+      if (E.csDate) vals["CS exam date"] = E.csDate;
+      if (E.daDate) vals["DA exam date"] = E.daDate;
+      if (E.csDate && E.daDate) vals["Dates confirmed"] = "yes";
+      msgs.push("Official exam dates: CS " + (E.csDate || "TBA") + " · DA " + (E.daDate || "TBA"));
+    }
+    if (Object.keys(vals).length) await gPutSettings(vals);
+    msgs.forEach((t, i) => gNotify("info-" + (S.version || "") + "-" + i + "-" + t.length, "📢", t, "Applied automatically from the official GATE 2027 site."));
+    gCacheSave();
+  }catch(e){ setStatus("⚠ GATE update: " + e.message, true); }
+}
+function gRenderOfficial(){
+  const box = $("#g-off"); if (!box) return;
+  const I = G.info;
+  if (!I){ box.innerHTML = '<div class="note">Official GATE 2027 info loads with your data.</div>'; return; }
+  const d0 = todayStr(), E = I.exam || {};
+  const dates = (I.dates || []).map(x => {
+    const n = x.date ? gDaysBetween(d0, x.date) : null, past = n !== null && n < 0;
+    return '<div class="row' + (past ? " done" : "") + '" style="cursor:default"><div class="gmain"><label>' + gEsc(x.label) + '</label><div class="gsub">' +
+      (x.date ? gEsc(x.date) + (past ? " · passed" : n === 0 ? " · today" : " · in " + n + "d") : "date not announced") + '</div></div></div>';
+  }).join("");
+  const notes = (I.notices || []).slice(0, 5).map(x => '<div class="gsub" style="margin:6px 0">📢 <b>' + gEsc(x.date) + '</b> ' + gEsc(x.title) + '</div>').join("");
+  box.innerHTML =
+    '<div class="gnote">' + gEsc(E.note || "") + '</div>' + dates +
+    '<div class="gsub" style="margin:10px 0 4px"><b>Pattern</b> · ' + gEsc(I.pattern || "") + '</div>' +
+    '<div class="gsub" style="margin:4px 0 8px"><b>Syllabus</b> · ' + gEsc((I.syllabus || {}).summary || "") + '</div>' + notes +
+    '<div class="gsub" style="margin-top:8px">Checked ' + gEsc(I.updated) + ' from <a href="https://gate2027.iitm.ac.in/" target="_blank" rel="noopener">gate2027.iitm.ac.in</a> · refreshed every week. Always confirm on the official site.</div>';
+  const p = $("#g-opill"); if (p){ const nx = (I.dates || []).filter(x => x.date && x.date >= d0)[0]; p.textContent = nx ? "next: " + nx.date.slice(5) : ""; }
+}
+
+/* ---------- AIR 1 streak badge (header, every tab) ---------- */
+function gRenderBadge(){
+  const b = $("#g-sbadge"); if (!b) return;
+  if (!G.loaded){ b.style.display = "none"; return; }
+  const s = gStreakState();
+  b.style.display = ""; b.classList.toggle("risk", !s.safe);
+  $("#g-streak").textContent = s.n;
+  $("#g-slbl").textContent = s.safe ? "AIR 1 ✓" : (s.n ? gH(s.left) + " to keep" : gH(s.left) + " to start");
+  b.title = "AIR 1 streak: days with at least " + gH(s.need) + " of GATE study (half your daily target)";
+}
+
+/* ---------- day-progress notifications ----------
+   Generated from your own numbers while zerO1 is open (or reopened). They are listed on the Dashboard;
+   with phone alerts on, each one also pops up as a system notification. Calendar study blocks carry a
+   5-minute popup reminder, so Google Calendar alerts you even when zerO1 is closed. */
+const gNKey = d => "z1n-" + d;
+function gNotes(d){ try{ return JSON.parse(localStorage.getItem(gNKey(d || todayStr())) || "[]"); }catch(e){ return []; } }
+function gNotify(id, icon, title, body){
+  const d = todayStr(), a = gNotes(d);
+  if (a.some(n => n.id === id)) return false;
+  a.push({ id, icon, title, body: body || "", at: gHM(new Date()), read: false });
+  try{ localStorage.setItem(gNKey(d), JSON.stringify(a.slice(-40))); }catch(e){}
+  if ("Notification" in window && Notification.permission === "granted"){
+    const opt = { body: body || "", tag: "z1-" + id, icon: "./icon-192.png", badge: "./icon-192.png" };
+    const fb = () => { try{ new Notification(icon + " " + title, opt); }catch(e){} };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready)
+      navigator.serviceWorker.ready.then(r => r.showNotification(icon + " " + title, opt)).catch(fb);
+    else fb();
+  }
+  return true;
+}
+function gNotifyCheck(){
+  if (!G.loaded) return;
+  const now = new Date(), d0 = todayStr(), h = now.getHours() + now.getMinutes() / 60;
+  const [ws, we] = gWin(false), wsH = ws.getHours() + ws.getMinutes() / 60, weH = we.getHours() + we.getMinutes() / 60;
+  const tgt = gTargetMin(), tmin = G.log.filter(l => l.date === d0).reduce((s, l) => s + l.min, 0);
+  const m = gMission(), ss = gStreakState(), ck = gChecklist(), okN = ck.filter(c => c.ok).length, nx = gNextItem();
+  const due = gDue().length;
+  const nb = G.cal.events.filter(e => e.study && !e.done && e.e > now).sort((a, b) => a.s - b.s)[0];
+  if (m && h >= Math.max(5, wsH - 0.5)){
+    const mins = m.items.reduce((s, it) => s + it.min, 0);
+    gNotify("plan", "🌅", "Today's orders: " + m.items.length + " items · " + gH(mins),
+      (nb ? "First block " + gHM(nb.s) + ". " : "") + (due ? due + " revision" + (due > 1 ? "s" : "") + " due. " : "") + (ss.n ? "Streak " + ss.n + " — keep it alive." : "Start a streak today."));
+  }
+  const reached = [25, 50, 75, 100].filter(p => tmin >= tgt * p / 100);   // only the highest new milestone
+  reached.slice(-1).forEach(p => {
+    gNotify("p" + p, p === 100 ? "🏆" : "📈", (p === 100 ? "Daily target hit: " : p + "% of today's target: ") + gH(tmin) + " / " + gH(tgt),
+      p === 100 ? "Now protect accuracy: finish the checklist (" + okN + "/9)." : (nx ? "Next: " + nx.it.t : "Mission list is clear.")); });
+  if (ss.safe) gNotify("streak", "🔥", "Streak secured: " + ss.n + " day" + (ss.n > 1 ? "s" : ""), "Today counts. Anything more is rank.");
+  if (m && m.items.length && m.items.every(it => gItemDone(it, d0))) gNotify("mdone", "✅", "Mission complete", m.items.length + " items done · " + gH(tmin) + " studied.");
+  if (okN === ck.length) gNotify("ck9", "🎖️", "All 9 non-negotiables done", "That's an AIR 1 day.");
+  // one check-in at a time: the latest checkpoint already passed
+  const cps = [[13, "Midday check"], [17, "Evening check"], [21, "Last call"]].filter(c => h >= c[0] && c[0] < weH + 1);
+  const cp = cps[cps.length - 1];
+  if (cp){
+    const span = Math.max(1, weH - wsH), pace = tgt * Math.min(1, Math.max(0, (cp[0] - wsH) / span)), gap = Math.round(pace - tmin);
+    const body = cp[0] === 21
+      ? (ss.safe ? "Streak safe. Checklist " + okN + "/9 — close the open ones before sleep." : "Streak at risk: " + gH(ss.left) + " more before midnight keeps it.")
+      : (gap > 10 ? "Behind pace by " + gH(gap) + ". " : "On pace. ") + (nb ? "Next block " + gHM(nb.s) + (nx ? " — " + nx.it.t : "") : nx ? "Next: " + nx.it.t : "");
+    gNotify("cp" + cp[0], cp[0] === 21 ? "🌙" : "⏱️", cp[1] + ": " + gH(tmin) + " / " + gH(tgt), body);
+  }
+  const I = G.info;
+  if (I){
+    let seen = []; try{ seen = JSON.parse(localStorage.getItem("z1n-seen") || "[]"); }catch(e){}
+    (I.notices || []).forEach(n => {
+      if (seen.includes(n.id)) return;
+      seen.push(n.id);
+      if (n.date && gDaysBetween(n.date, d0) <= 30) gNotify("n-" + n.id, "📢", "GATE 2027: " + n.title, "Official notice · " + n.date);
+    });
+    try{ localStorage.setItem("z1n-seen", JSON.stringify(seen.slice(-200))); }catch(e){}
+    (I.dates || []).forEach(x => { if (!x.date) return; const n = gDaysBetween(d0, x.date);
+      if (n >= 0 && n <= 7) gNotify("kd-" + x.date, "📅", x.label, n === 0 ? "Today." : "In " + n + " day" + (n > 1 ? "s" : "") + " (" + x.date + ")."); });
+  }
+  gRenderNoteBadge();
+}
+function gRenderNoteBadge(){
+  const b = $("#g-nbadge"); if (!b) return;
+  const n = gNotes().filter(x => !x.read).length;
+  b.textContent = n > 9 ? "9+" : n; b.style.display = n && curTab !== "dash" ? "" : "none";
+}
+function gRenderNotes(){
+  const card = $("#g-notes-card"); if (!card) return;
+  if (!G.loaded){ card.style.display = "none"; return; }
+  card.style.display = "";
+  gNotifyCheck();
+  const d0 = todayStr(), tgt = gTargetMin(), tmin = G.log.filter(l => l.date === d0).reduce((s, l) => s + l.min, 0);
+  const m = gMission(), ss = gStreakState(), ck = gChecklist(), okN = ck.filter(c => c.ok).length;
+  const mD = m ? m.items.filter(it => gItemDone(it, d0)).length : 0, mN = m ? m.items.length : 0;
+  const a = gNotes(d0);
+  const stat = (v, k) => '<div class="goal-stat"><div class="v">' + v + '</div><div class="k">' + k + '</div></div>';
+  $("#g-nsum").innerHTML =
+    '<div class="gline"><span>Today</span><div class="bar"><i class="y" style="width:' + Math.min(100, 100 * tmin / tgt) + '%"></i></div><b>' + gH(tmin) + ' / ' + gH(tgt) + '</b></div>' +
+    '<div class="goal-stats">' + stat("🔥 " + ss.n, ss.safe ? "streak ✓" : gH(ss.left) + " to keep") + stat(mD + "/" + mN, "mission") + stat(okN + "/9", "checklist") + stat(gDue().length, "revisions due") + '</div>';
+  $("#g-notes").innerHTML = a.length ? a.slice().reverse().map(n =>
+    '<div class="nrow' + (n.read ? "" : " new") + '"><span class="nic">' + gEsc(n.icon) + '</span><div class="gmain"><label>' + gEsc(n.title) + '</label>' +
+    (n.body ? '<div class="gsub">' + gEsc(n.body) + '</div>' : "") + '</div><span class="gsub">' + gEsc(n.at) + '</span></div>').join("")
+    : '<div class="note">Progress updates appear here through the day: morning orders, 25/50/75/100% of target, streak secured, check-ins at 13:00 / 17:00 / 21:00, and official GATE notices.</div>';
+  $("#g-npill").textContent = a.length ? a.length + " today" : "";
+  const pb = $("#g-nperm");
+  if (pb){
+    const has = "Notification" in window, st = has ? Notification.permission : "unsupported";
+    pb.style.display = st === "granted" ? "none" : "";
+    pb.textContent = st === "denied" ? "Phone alerts blocked in browser settings" : !has ? "Alerts: add zerO1 to Home Screen first" : "🔔 Also pop these up as phone alerts";
+    pb.disabled = st === "denied" || !has;
+  }
+  if (a.some(n => !n.read)){ a.forEach(n => n.read = true); try{ localStorage.setItem(gNKey(d0), JSON.stringify(a)); }catch(e){} }
+  gRenderNoteBadge();
+}
+async function gNotifyPerm(){
+  if (!("Notification" in window)){ toast("This browser can't show alerts — on iPhone, add zerO1 to the Home Screen first"); return; }
+  const p = await Notification.requestPermission();
+  if (p === "granted"){ toast("Phone alerts on ✓"); gNotify("perm", "🔔", "Alerts on", "You'll get day-progress updates while zerO1 is open or in the background."); }
+  else toast("Alerts not allowed");
+  gRenderNotes();
+}
+setInterval(() => { if (G.loaded && !document.hidden){ gNotifyCheck(); if (curTab === "dash") gRenderNotes(); } }, 5 * 60 * 1000);

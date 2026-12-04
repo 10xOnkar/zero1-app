@@ -1,5 +1,5 @@
-const CACHE = "zero1-v20";
-const SHELL = ["./", "./index.html", "./gate.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "zero1-v21";
+const SHELL = ["./", "./index.html", "./gate.js", "./gate-info.json", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
