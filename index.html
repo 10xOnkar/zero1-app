@@ -33,10 +33,9 @@
   .streak-badge{background:linear-gradient(135deg,#ff9ec4,#7cc4ff); color:#141420; border-radius:16px;
     padding:9px 16px; text-align:center; min-width:74px; box-shadow:0 8px 26px rgba(255,158,196,.32)}
   .streak-badge .num{font-size:22px; font-weight:800; line-height:1}
-  .streak-badge .lbl{font-size:9px; opacity:.82; margin-top:3px; text-transform:uppercase; letter-spacing:.07em}
-  .g-sb{background:linear-gradient(135deg,#ffd166,#ff8a5c); cursor:pointer}
-  .g-sb.risk{background:#2a2a36; color:#ffd166; box-shadow:inset 0 0 0 1.5px #ffd166}
-  .g-sb .num{font-size:18px}
+  .streak-badge .lbl{font-size:9px; opacity:.82; margin-top:3px; text-transform:uppercase; letter-spacing:.07em; white-space:nowrap}
+  .streak-badge{cursor:pointer; transition:opacity .2s, box-shadow .2s}
+  .streak-badge.risk{opacity:.78; box-shadow:0 0 0 2px #141420 inset, 0 6px 18px rgba(124,196,255,.22)}
   .nrow{display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid rgba(255,255,255,.06)}
   .nrow:first-child{border-top:none}
   .nrow .nic{font-size:18px; line-height:1.2; width:22px; text-align:center; flex:none}
@@ -269,8 +268,7 @@
     <header>
       <div><h1>👣 zer<span>O1</span></h1><div class="sub" id="dateline">—</div></div>
       <div class="hright">
-        <div class="streak-badge g-sb" id="g-sbadge" style="display:none" onclick="switchTab('gate')"><div class="num">🔥<span id="g-streak">0</span></div><div class="lbl" id="g-slbl">AIR 1</div></div>
-        <div class="streak-badge"><div class="num" id="streak">0</div><div class="lbl">Day streak</div></div>
+        <div class="streak-badge" id="sbadge" onclick="if(typeof G!=='undefined'&&G.loaded)switchTab('gate')"><div class="num" id="streak">0</div><div class="lbl" id="slbl">Day streak</div></div>
         <button class="gear" onclick="openSettings()">⚙︎</button>
       </div>
     </header>
@@ -980,6 +978,7 @@ function renderToday(){
   renderReflFields();
   renderEnergy();
   $("#streak").textContent = calcStreak();
+  if (typeof gRenderBadge === "function") gRenderBadge();
   $("#sheetlink").href = "https://docs.google.com/spreadsheets/d/" + cfg.sheetId;
 }
 function renderReflFields(){

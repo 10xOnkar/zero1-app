@@ -320,9 +320,10 @@ function gStreak(){
   while (per[d] >= need){ s++; d = gAddDays(-1, d); }
   return s;
 }
-function gStreakState(){
+function gStreakState(){       // the ONE streak (same as the header pill): zerO1 day logged + half the GATE target
   const d0 = todayStr(), per = gPerDay(), need = gStreakMin(), today = per[d0] || 0;
-  return { n: gStreak(), safe: today >= need, left: Math.max(0, need - today), need };
+  const c = gComboStreak(), left = Math.max(0, need - today);
+  return { n: c.n, safe: c.ok(d0), left, need, todo: left ? gH(left) : "log today" };
 }
 function gBestStreak(){
   const per = gPerDay();
@@ -391,7 +392,7 @@ function gRenderHead(){
   box.innerHTML =
     '<h2><span>Operation AIR 1 · GATE 2027</span><span class="chip up">Lv ' + L + ' · ' + rank + '</span></h2>' +
     '<div class="ghead"><div><div class="gbig">' + (csD >= 0 ? "T−" + csD : "Done") + '</div><div class="gsub">days to CS · DA ' + (daD >= 0 ? "T−" + daD : "done") + (est ? ' · <span title="Set the official dates in AIR 1 settings">est. dates</span>' : "") + '</div></div>' +
-    '<div class="gright"><div class="gbig2">🔥 ' + ss.n + '</div><div class="gsub">' + (ss.safe ? "streak · today ✓" : "streak · " + gH(ss.left) + " to keep it") + '</div></div></div>' +
+    '<div class="gright"><div class="gbig2">🔥 ' + ss.n + '</div><div class="gsub">' + (ss.safe ? "streak · today ✓" : "streak · " + ss.todo + " to keep it") + '</div></div></div>' +
     line("Today", tmin / tgt, gH(tmin) + " / " + gH(tgt), "y") +
     line("CS", cs, gPct(cs)) + line("DA", da, gPct(da), "p") +
     '<div class="gsub" style="margin-top:6px">Today CS ' + gH(sp.cs) + ' · DA ' + gH(sp.da) + ' · ' + xp.toLocaleString("en-IN") + ' XP</div>' +
@@ -1008,15 +1009,25 @@ function gRenderOfficial(){
   const p = $("#g-opill"); if (p){ const nx = (I.dates || []).filter(x => x.date && x.date >= d0)[0]; p.textContent = nx ? "next: " + nx.date.slice(5) : ""; }
 }
 
-/* ---------- AIR 1 streak badge (header, every tab) ---------- */
+/* ---------- the one streak pill (header, every tab) ----------
+   Merged streak: a day counts when you logged your zerO1 day AND did at least half your GATE target
+   (3 h at 6 h/day). Until AIR 1 is set up it falls back to the plain zerO1 day streak. */
+function gComboStreak(){
+  const map = typeof dayMap === "function" ? dayMap() : {}, per = gPerDay(), need = gStreakMin();
+  const ok = d => !!(map[d] && map[d].real) && per[d] >= need;
+  let d = todayStr(), s = 0;
+  if (!ok(d)) d = gAddDays(-1);
+  while (ok(d)){ s++; d = gAddDays(-1, d); }
+  return { n: s, ok };
+}
 function gRenderBadge(){
-  const b = $("#g-sbadge"); if (!b) return;
-  if (!G.loaded){ b.style.display = "none"; return; }
+  const b = $("#sbadge"); if (!b) return;
+  if (!G.loaded){ b.classList.remove("risk"); $("#slbl").textContent = "Day streak"; return; }
   const s = gStreakState();
-  b.style.display = ""; b.classList.toggle("risk", !s.safe);
-  $("#g-streak").textContent = s.n;
-  $("#g-slbl").textContent = s.safe ? "AIR 1 ✓" : (s.n ? gH(s.left) + " to keep" : gH(s.left) + " to start");
-  b.title = "AIR 1 streak: days with at least " + gH(s.need) + " of GATE study (half your daily target)";
+  $("#streak").textContent = s.n;
+  b.classList.toggle("risk", !s.safe);
+  $("#slbl").textContent = s.safe ? "Day streak ✓" : s.left ? gH(s.left) + (s.n ? " to keep" : " to start") : "log today";
+  b.title = "Day streak: days you logged zerO1 AND studied at least " + gH(s.need) + " for GATE (half your daily target). Tap for AIR 1.";
 }
 
 /* ---------- day-progress notifications ----------
@@ -1100,7 +1111,7 @@ function gRenderNotes(){
   const stat = (v, k) => '<div class="goal-stat"><div class="v">' + v + '</div><div class="k">' + k + '</div></div>';
   $("#g-nsum").innerHTML =
     '<div class="gline"><span>Today</span><div class="bar"><i class="y" style="width:' + Math.min(100, 100 * tmin / tgt) + '%"></i></div><b>' + gH(tmin) + ' / ' + gH(tgt) + '</b></div>' +
-    '<div class="goal-stats">' + stat("🔥 " + ss.n, ss.safe ? "streak ✓" : gH(ss.left) + " to keep") + stat(mD + "/" + mN, "mission") + stat(okN + "/9", "checklist") + stat(gDue().length, "revisions due") + '</div>';
+    '<div class="goal-stats">' + stat("🔥 " + ss.n, ss.safe ? "streak ✓" : ss.todo + " to keep") + stat(mD + "/" + mN, "mission") + stat(okN + "/9", "checklist") + stat(gDue().length, "revisions due") + '</div>';
   $("#g-notes").innerHTML = a.length ? a.slice().reverse().map(n =>
     '<div class="nrow' + (n.read ? "" : " new") + '"><span class="nic">' + gEsc(n.icon) + '</span><div class="gmain"><label>' + gEsc(n.title) + '</label>' +
     (n.body ? '<div class="gsub">' + gEsc(n.body) + '</div>' : "") + '</div><span class="gsub">' + gEsc(n.at) + '</span></div>').join("")
