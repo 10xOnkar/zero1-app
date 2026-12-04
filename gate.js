@@ -426,7 +426,7 @@ function gOrders(W){
 function gVisible(){ const el = $("#tab-gate"); return el && el.style.display !== "none"; }
 function gateRender(){
   if (!gVisible()) return;
-  gRenderHead(); gRenderChecklist(); gRenderMission(); gRenderCal(); gRenderRoad(); gRenderOfficial(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
+  gRenderHead(); gRenderChecklist(); gRenderMission(); gRenderCal(); gRenderRoad(); gRenderGoal(); gRenderOfficial(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
 }
 function gRenderHead(){
   const box = $("#g-head");
@@ -446,7 +446,7 @@ function gRenderHead(){
   const line = (lbl, v, txt, cls) => '<div class="gline"><span>' + lbl + '</span><div class="bar"><i class="' + (cls || "") + '" style="width:' + Math.min(100, 100 * v) + '%"></i></div><b>' + txt + '</b></div>';
   box.innerHTML =
     '<h2><span>Operation AIR 1 · GATE 2027</span><span class="chip up">Lv ' + L + ' · ' + rank + '</span></h2>' +
-    '<div class="ghead"><div><div class="gbig">' + (csD >= 0 ? "T−" + csD : "Done") + '</div><div class="gsub">days to CS · DA ' + (daD >= 0 ? "T−" + daD : "done") + (est ? ' · <span title="Set the official dates in ⚙︎ Settings → AIR 1">est. dates</span>' : "") + '</div></div>' +
+    '<div class="ghead"><div><div class="gbig">' + (csD >= 0 ? csD + '<span style="font-size:15px;font-weight:700;color:var(--mut)"> days</span>' : "Done") + '</div><div class="gsub">to GATE CS (' + gDM(G.set["CS exam date"]) + ') · DA ' + (daD >= 0 ? "in " + daD + " days (" + gDM(G.set["DA exam date"]) + ")" : "done") + (est ? ' · <span title="Set the official dates in ⚙︎ Settings → AIR 1">estimated dates</span>' : "") + '</div></div>' +
     '<div class="gright"><div class="gbig2">🔥 ' + ss.n + '</div><div class="gsub">' + (ss.safe ? "streak · today ✓" : "streak · " + ss.todo + " to keep it") + '</div></div></div>' +
     line("Today", tmin / tgt, gH(tmin) + " / " + gH(tgt), "y") +
     line("CS", cs, gPct(cs)) + line("DA", da, gPct(da), "p") +
@@ -603,9 +603,7 @@ function gChecklist(){
   ];
 }
 function gRenderChecklist(){
-  const boxes = [["#g-check", "#g-kpill"], ["#g-check-today", "#g-kpill-today"]];
-  const card = $("#g-check-card");
-  if (card) card.style.display = G.loaded ? "" : "none";
+  const boxes = [["#g-check", "#g-kpill"]];          // one place only: the AIR 1 tab
   if (!G.loaded) return;
   const ck = gChecklist(), ok = ck.filter(c => c.ok).length;
   const html = ck.map(c => '<div class="row' + (c.ok ? " done" : "") + '" style="cursor:default"><div class="cb">' + (c.ok ? "✓" : "") + '</div><label>' + gEsc(c.n) + '</label><span class="duechip' + (c.ok ? "" : " over") + '">' + gEsc(c.v) + '</span></div>').join("") +
@@ -1052,6 +1050,38 @@ async function gApplyInfo(){
     gCacheSave();
   }catch(e){ setStatus("⚠ GATE update: " + e.message, true); }
 }
+function gDM(d){ if (!d) return "—"; const x = new Date(d + "T12:00:00"); return x.getDate() + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][x.getMonth()]; }
+
+/* ---------- Dashboard: the goal at a glance (the streak pill opens this) ---------- */
+function gRenderGoal(){
+  const card = $("#g-goal-card"), box = $("#g-goal"); if (!card || !box) return;
+  card.style.display = G.loaded ? "" : "none";
+  if (!G.loaded) return;
+  const d0 = todayStr(), tgt = gTargetMin(), R = gRoadmap(d0), ss = gStreakState(), best = Math.max(gBestStreak(), ss.n);
+  const days = []; for (let i = 6; i >= 0; i--) days.push(gAddDays(-i, d0));
+  const per = gPerDay(), wk = days.reduce((s, d) => s + (per[d] || 0), 0);
+  const L7 = G.log.filter(l => days.includes(l.date)), qs = L7.reduce((s, l) => s + l.qs, 0), cor = L7.reduce((s, l) => s + l.cor, 0);
+  let planned = 0, done = 0;
+  days.forEach(d => { const m = gReadMission(d); if (m && m.items){ planned += m.items.length; done += m.items.filter(it => gItemDone(it, d)).length; } });
+  const real = G.syl.filter(t => t.pool !== "apt"), started = real.filter(t => t.status !== "Not Started").length;
+  const cs = gProgress("CS"), da = gProgress("DA");
+  const line = (lbl, v, txt, cls) => '<div class="gline"><span>' + lbl + '</span><div class="bar"><i class="' + (cls || "") + '" style="width:' + Math.max(0, Math.min(100, 100 * v)) + '%"></i></div><b>' + txt + '</b></div>';
+  const verdict = R.id === "cover"
+    ? (R.done7 / 7 >= R.pace - 0.05 ? '<b style="color:var(--green)">On pace</b>' : '<b style="color:var(--pink)">Behind pace</b>') + ' — need ' + R.pace.toFixed(1) + ' new topics/day, doing ' + (R.done7 / 7).toFixed(1) + '/day'
+    : R.icon + " " + R.name + " phase · " + R.daysInPhase + " days left in it";
+  $("#g-gpill").textContent = R.left >= 0 ? R.left + " days to go" : "exam done";
+  box.innerHTML =
+    '<div class="ghead"><div><div class="gbig">🔥 ' + ss.n + '<span style="font-size:15px;font-weight:700;color:var(--mut)"> day streak</span></div>' +
+      '<div class="gsub">' + (ss.safe ? "today secured ✓" : "today: " + ss.todo + " to keep it") + ' · best ' + best + '</div></div>' +
+    '<div class="gright"><div class="gbig2">' + R.icon + ' ' + R.name + '</div><div class="gsub">roadmap phase</div></div></div>' +
+    '<div class="gsub" style="margin:0 0 10px;font-size:12.5px">' + verdict + '</div>' +
+    line("Syllabus", real.length ? started / real.length : 0, started + "/" + real.length, "y") +
+    line("CS ready", cs, gPct(cs)) + line("DA ready", da, gPct(da), "p") +
+    line("This week", wk / (tgt * 7), gH(wk) + " / " + gH(tgt * 7), "y") +
+    line("Plan done", planned ? done / planned : 0, planned ? done + "/" + planned : "—") +
+    line("Accuracy", qs ? cor / qs : 0, qs ? gPct(cor / qs) : "—", "p") +
+    '<div class="gsub" style="margin-top:8px">Last 7 days. "Plan done" = mission items you finished — the efficiency number. Accuracy target: 70%+.</div>';
+}
 function gRenderRoad(){
   const box = $("#g-road"); if (!box) return;
   if (!G.loaded){ box.innerHTML = '<div class="note">Your roadmap appears once AIR 1 data loads.</div>'; return; }
@@ -1112,7 +1142,7 @@ function gRenderBadge(){
   $("#streak").textContent = s.n;
   b.classList.toggle("risk", !s.safe);
   $("#slbl").textContent = s.safe ? "Day streak ✓" : s.left ? gH(s.left) + (s.n ? " to keep" : " to start") : "log today";
-  b.title = "Day streak: days you logged zerO1 AND studied at least " + gH(s.need) + " for GATE (half your daily target). Tap for AIR 1.";
+  b.title = "Day streak: days you logged zerO1 AND studied at least " + gH(s.need) + " for GATE (half your daily target). Tap for your goal progress.";
 }
 
 /* ---------- day-progress notifications ----------
