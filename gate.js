@@ -446,7 +446,7 @@ function gRenderHead(){
   const line = (lbl, v, txt, cls) => '<div class="gline"><span>' + lbl + '</span><div class="bar"><i class="' + (cls || "") + '" style="width:' + Math.min(100, 100 * v) + '%"></i></div><b>' + txt + '</b></div>';
   box.innerHTML =
     '<h2><span>Operation AIR 1 · GATE 2027</span><span class="chip up">Lv ' + L + ' · ' + rank + '</span></h2>' +
-    '<div class="ghead"><div><div class="gbig">' + (csD >= 0 ? "T−" + csD : "Done") + '</div><div class="gsub">days to CS · DA ' + (daD >= 0 ? "T−" + daD : "done") + (est ? ' · <span title="Set the official dates in AIR 1 settings">est. dates</span>' : "") + '</div></div>' +
+    '<div class="ghead"><div><div class="gbig">' + (csD >= 0 ? "T−" + csD : "Done") + '</div><div class="gsub">days to CS · DA ' + (daD >= 0 ? "T−" + daD : "done") + (est ? ' · <span title="Set the official dates in ⚙︎ Settings → AIR 1">est. dates</span>' : "") + '</div></div>' +
     '<div class="gright"><div class="gbig2">🔥 ' + ss.n + '</div><div class="gsub">' + (ss.safe ? "streak · today ✓" : "streak · " + ss.todo + " to keep it") + '</div></div></div>' +
     line("Today", tmin / tgt, gH(tmin) + " / " + gH(tgt), "y") +
     line("CS", cs, gPct(cs)) + line("DA", da, gPct(da), "p") +

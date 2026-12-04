@@ -116,13 +116,14 @@
   .tgt-edit{display:flex; gap:8px; margin-top:12px}
   .tgt-edit input{flex:1}
   .tgt-edit .btn{flex:0 0 auto}
-  /* phone: one column. wide screens (Mac, iPad landscape): two fixed columns side by side —
-     each column stacks on its own, so there are no masonry gaps */
+  /* phone: one column. wide screens (Mac, iPad landscape): two columns; balanceCols() puts each card in
+     whichever column is shorter so neither side ends with a big empty space */
   #tab-today, #tab-gate, #tab-dash{display:block}
   .col{min-width:0}
   @media (min-width:980px){
     .wrap{max-width:1180px; padding:24px 28px}
     .cols{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start}
+    .cols > .col > .card{margin-bottom:18px}
     header{margin-bottom:18px}
     header h1{font-size:26px}
     .card{padding:20px 22px}
@@ -386,23 +387,6 @@
         <div class="btns"><button class="btn" onclick="gCoach()">Brief + open Mentor ↗</button></div>
       </details>
 
-      <details class="card">
-        <summary><h2 style="margin:0"><span>AIR 1 settings</span></h2></summary>
-        <div class="g2">
-          <div><label class="f">CS exam date</label><input type="date" id="g-set-cs"></div>
-          <div><label class="f">DA exam date</label><input type="date" id="g-set-da"></div>
-        </div>
-        <label class="f">Auto-plan Calendar (blocks + mission event, updated on open and after each log)</label>
-        <div class="seg sm" id="g-set-auto"><button data-v="yes" onclick="gSegPick(this)">On</button><button data-v="no" onclick="gSegPick(this)">Off — I'll tap Sync</button></div>
-        <label class="f">Exam dates are</label>
-        <div class="seg sm" id="g-set-conf"><button data-v="no" onclick="gSegPick(this)">Estimated</button><button data-v="yes" onclick="gSegPick(this)">Officially confirmed</button></div>
-        <div class="g2">
-          <div><label class="f">Study hours / day</label><input type="number" id="g-set-hrs" inputmode="decimal" min="1" max="16" step="0.5"></div>
-          <div><label class="f">Study window</label><input type="text" id="g-set-win" placeholder="06:00-23:00"></div>
-        </div>
-        <div class="btns"><button class="btn ghost" onclick="gateLoad(true)">↻ Sync</button><button class="btn" onclick="gSaveSettings()">Save</button></div>
-        <div class="note" style="margin-top:10px">Data lives in your Growth Log sheet: tabs <b>GATE Syllabus · GATE Log · GATE Mocks · GATE Settings</b>. Add or edit topics directly in <b>GATE Syllabus</b> — the app adapts. Topics match the official GATE 2027 CS &amp; DA syllabus (IIT Madras); official changes are applied automatically after the weekly check.</div>
-      </details>
       </div></div>
     </div>
 
@@ -457,7 +441,7 @@
 
   <!-- SETTINGS -->
   <dialog id="dlg">
-    <h2 style="font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:var(--mut); margin:0 0 8px">Settings</h2>
+    <h2 style="font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:var(--mut); margin:0 0 8px">Settings — app &amp; AIR 1</h2>
     <div class="btns" style="margin-top:4px">
       <button class="btn ghost" onclick="switchAccount()">👤 Switch account</button>
       <button class="btn ghost" onclick="signOut()">Sign out</button>
@@ -468,6 +452,23 @@
     <input type="text" id="set-pin" inputmode="numeric" autocomplete="off" placeholder="4–8 digits — leave blank to keep">
     <div class="btns" id="pin-remove-row" style="display:none; margin-top:8px">
       <button class="btn ghost" type="button" onclick="removePin()">🔓 Remove PIN</button>
+    </div>
+    <div id="set-air1" style="border-top:1px solid var(--border); margin-top:16px; padding-top:12px">
+      <h2 style="font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:var(--mut); margin:0 0 4px">🎖️ AIR 1</h2>
+        <div class="g2">
+          <div><label class="f">CS exam date</label><input type="date" id="g-set-cs"></div>
+          <div><label class="f">DA exam date</label><input type="date" id="g-set-da"></div>
+        </div>
+        <label class="f">Auto-plan Calendar (blocks + mission event, updated on open and after each log)</label>
+        <div class="seg sm" id="g-set-auto"><button data-v="yes" onclick="gSegPick(this)">On</button><button data-v="no" onclick="gSegPick(this)">Off — I'll tap Sync</button></div>
+        <label class="f">Exam dates are</label>
+        <div class="seg sm" id="g-set-conf"><button data-v="no" onclick="gSegPick(this)">Estimated</button><button data-v="yes" onclick="gSegPick(this)">Officially confirmed</button></div>
+        <div class="g2">
+          <div><label class="f">Study hours / day</label><input type="number" id="g-set-hrs" inputmode="decimal" min="1" max="16" step="0.5"></div>
+          <div><label class="f">Study window</label><input type="text" id="g-set-win" placeholder="06:00-23:00"></div>
+        </div>
+        <div class="btns"><button class="btn ghost" onclick="gateLoad(true)">↻ Sync</button><button class="btn" onclick="gSaveSettings()">Save AIR 1</button></div>
+        <div class="note" style="margin-top:10px">Data lives in your Growth Log sheet: tabs <b>GATE Syllabus · GATE Log · GATE Mocks · GATE Settings</b>. Add or edit topics directly in <b>GATE Syllabus</b> — the app adapts. Topics match the official GATE 2027 CS &amp; DA syllabus (IIT Madras); official changes are applied automatically after the weekly check.</div>
     </div>
     <details>
       <summary>Advanced</summary>
@@ -627,6 +628,46 @@ function showScreen(id){
   $("#"+id).classList.add("active");
   $("#tabbar").style.display = (id === "scr-app") ? "block" : "none";
 }
+/* ---------- desktop: keep the two columns the same height ---------- */
+function balanceCols(){
+  const wide = matchMedia("(min-width:980px)").matches;
+  document.querySelectorAll(".cols").forEach(box => {
+    if (box.offsetParent === null) return;                       // tab not visible: do it when shown
+    const cols = [...box.children].filter(c => c.classList.contains("col"));
+    if (cols.length !== 2) return;
+    if (!box._items){ box._items = []; cols.forEach((c, ci) => [...c.children].forEach(el => { el._home = ci; box._items.push(el); })); }
+    const items = box._items, n = items.length;
+    let pick = items.map(el => el._home);                          // phone: original order, one column
+    if (wide){
+      // best split: try every left/right assignment (≤ 2^14) and keep the one with the shortest tallest column;
+      // ties go to the arrangement closest to the original layout
+      const hs = items.map(el => el.offsetParent === null ? 0 : el.getBoundingClientRect().height + 18);
+      let best = Infinity, bestMask = 0;
+      if (n <= 14){
+        for (let m = 0; m < (1 << n); m += 2){                    // bit 0 stays 0: the tab's first card stays top-left
+          let a = 0, b = 0, moved = 0;
+          for (let i = 0; i < n; i++){ const r = (m >> i) & 1; if (r) b += hs[i]; else a += hs[i]; if (r !== items[i]._home) moved++; }
+          const score = Math.max(a, b) * 1000 + moved;
+          if (score < best){ best = score; bestMask = m; }
+        }
+        pick = items.map((el, i) => (bestMask >> i) & 1);
+      }
+    }
+    const place = items.map((el, i) => [el, pick[i]]);
+    // only touch the DOM when the arrangement actually changes (keeps reading order, no layout loops)
+    [0, 1].forEach(ci => {
+      const want = place.filter(p => p[1] === ci).map(p => p[0]), have = [...cols[ci].children];
+      if (want.length !== have.length || want.some((el, i) => el !== have[i])) want.forEach(el => cols[ci].appendChild(el));
+    });
+  });
+}
+let _balRaf = 0;
+function queueBalance(){ cancelAnimationFrame(_balRaf); _balRaf = requestAnimationFrame(balanceCols); }
+addEventListener("resize", queueBalance);
+if (window.ResizeObserver){
+  const ro = new ResizeObserver(queueBalance);
+  addEventListener("DOMContentLoaded", () => document.querySelectorAll(".cols > .col > *").forEach(el => ro.observe(el)));
+}
 function switchTab(t){
   curTab = t;
   try{ localStorage.setItem("z1tab", t); }catch(e){}
@@ -637,6 +678,7 @@ function switchTab(t){
   if (t === "dash"){ bump("dash"); renderDash(); }
   if (t === "gate" && typeof gateOpen === "function"){ bump("gate"); gateOpen(); }
   if (t === "today" && typeof gRenderStrip === "function") gRenderStrip();
+  queueBalance();
   window.scrollTo(0, 0);
 }
 function toast(msg, ms){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"), ms||2600); }
@@ -1617,6 +1659,8 @@ function openSettings(){
   $("#set-sheetid").value = cfg.sheetId || "";
   $("#set-pin").value = "";
   refreshPinStatus();
+  if (typeof gFillSettings === "function") gFillSettings();
+  const a1 = $("#set-air1"); if (a1) a1.style.display = (typeof G !== "undefined" && G.loaded) ? "" : "none";
   dlg.showModal();
 }
 function refreshPinStatus(){
