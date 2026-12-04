@@ -270,6 +270,11 @@
         <div id="habits"></div>
       </div>
 
+      <div class="card c-blue" id="g-check-card" style="display:none">
+        <h2><span>🎖️ AIR 1 Non-Negotiables</span> <span class="pill" id="g-kpill-today">—</span></h2>
+        <div id="g-check-today"></div>
+      </div>
+
       <div class="card c-yellow">
         <h2>Earned Today</h2>
         <div class="rupee"><b>₹</b><input type="number" id="in-earned" inputmode="decimal" placeholder="0" oninput="onField('earned', this.value)"></div>
@@ -308,6 +313,11 @@
     <div id="tab-gate" style="display:none">
       <div class="cols"><div class="col">
       <div class="card c-green" id="g-head"></div>
+
+      <div class="card c-blue">
+        <h2><span>Daily Non-Negotiables</span> <span class="pill" id="g-kpill">—</span></h2>
+        <div id="g-check"></div>
+      </div>
 
       <div class="card">
         <h2><span>Today's Mission</span> <span class="pill" id="g-mpill">—</span></h2>
@@ -353,6 +363,8 @@
           <div><label class="f">CS exam date</label><input type="date" id="g-set-cs"></div>
           <div><label class="f">DA exam date</label><input type="date" id="g-set-da"></div>
         </div>
+        <label class="f">Auto-plan Calendar (blocks + mission event, updated on open and after each log)</label>
+        <div class="seg sm" id="g-set-auto"><button data-v="yes" onclick="gSegPick(this)">On</button><button data-v="no" onclick="gSegPick(this)">Off — I'll tap Sync</button></div>
         <label class="f">Exam dates are</label>
         <div class="seg sm" id="g-set-conf"><button data-v="no" onclick="gSegPick(this)">Estimated</button><button data-v="yes" onclick="gSegPick(this)">Officially confirmed</button></div>
         <div class="g2">
@@ -1538,7 +1550,18 @@ async function blockDeepWork(){
   if (!tokenValid()){ signIn(); return; }
   const title = (today.tmr1||"").trim() || "#1 task";
   try{
-    await api("https://www.googleapis.com/calendar/v3/calendars/primary/events",
+    // never double-book: check tomorrow 06:00–09:00 first
+    const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+    const from = new Date(tomorrowStr() + "T06:00:00"), to = new Date(tomorrowStr() + "T09:00:00");
+    const ex = await api(CAL + "?singleEvents=true&timeMin=" + encodeURIComponent(from.toISOString()) + "&timeMax=" + encodeURIComponent(to.toISOString()));
+    const clash = (ex.items || []).filter(x => x.status !== "cancelled" && x.start && x.start.dateTime && x.transparency !== "transparent");
+    const dw = clash.find(x => /deep work/i.test(x.summary || ""));
+    if (dw){
+      await api(CAL + "/" + encodeURIComponent(dw.id), { method: "PATCH", body: JSON.stringify({ summary: "🎯 Deep Work — " + title }) });
+      toast("Tomorrow's 6–9 AM Deep Work block now says: " + title + " ✓"); bump("calBtn"); return;
+    }
+    if (clash.length){ toast("6–9 AM tomorrow already has “" + (clash[0].summary || "an event") + "” — not double-booking. Move it in Calendar first.", 4500); return; }
+    await api(CAL,
       { method:"POST", body: JSON.stringify({
         summary: "🎯 Deep Work — " + title,
         description: "Booked from zerO 1. Phone in another room.",

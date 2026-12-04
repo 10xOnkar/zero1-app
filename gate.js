@@ -19,7 +19,7 @@ const G_INTERVALS = [1, 3, 7, 15, 30, 60, 90];          // spaced-revision ladde
 const G_W = { "Not Started":0, "Learning":.25, "Practising":.5, "Needs Improvement":.4, "Revision":.75, "Completed":1 };
 const G_SCLS = { "Not Started":"s0", "Learning":"s1", "Practising":"s2", "Revision":"s3", "Completed":"s4", "Needs Improvement":"s5" };
 const G_RANKS = ["Recruit","Cadet","Private","Lance Corporal","Corporal","Sergeant","Staff Sergeant","Lieutenant","Captain","Major","Lt Colonel","Colonel","Brigadier","General","Field Marshal"];
-const G_DEFAULT_SET = [["CS exam date","2027-02-06"],["DA exam date","2027-02-07"],["Dates confirmed","no"],["Daily target hours","10"],["Study window","06:00-23:00"],["Prep start","2026-11-18"]];
+const G_DEFAULT_SET = [["CS exam date","2027-02-06"],["DA exam date","2027-02-07"],["Dates confirmed","no"],["Daily target hours","10"],["Study window","06:00-23:00"],["Auto-plan Calendar","yes"],["Prep start","2026-11-18"]];
 
 /* Syllabus seed — from the official GATE CS and GATE DA syllabi (2025–26 brochures).
    Verify against the GATE 2027 brochure when it is released; edit rows in the Sheet and the app adapts.
@@ -182,6 +182,7 @@ async function gateLoad(manual){
     G.loaded = true; G.stamp = Date.now();
     await gCalLoad();
     gCacheSave(); gateRender(); gRenderStrip();
+    if (gAuto()) gCalSync(true);
     if (manual) toast("AIR 1 data synced ↻");
   }catch(e){ if (manual) toast(e.message); else setStatus("⚠ AIR 1: " + e.message, true); }
   G.loading = false;
@@ -285,6 +286,7 @@ function gRebuild(){
   if (old && old.note) m.note = old.note;
   try{ localStorage.setItem(gMKey(d0), JSON.stringify(m)); }catch(e){}
   gateRender(); gRenderStrip(); toast("Mission rebuilt from current data");
+  if (gAuto()) gCalSync(true);
 }
 function gObjective(type){
   return { Learn: "Concepts from one standard source → short notes → 10 basic problems.",
@@ -359,7 +361,7 @@ function gOrders(W){
 function gVisible(){ const el = $("#tab-gate"); return el && el.style.display !== "none"; }
 function gateRender(){
   if (!gVisible()) return;
-  gRenderHead(); gRenderMission(); gRenderCal(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
+  gRenderHead(); gRenderChecklist(); gRenderMission(); gRenderCal(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
 }
 function gRenderHead(){
   const box = $("#g-head");
@@ -497,16 +499,52 @@ function gFillSettings(){
   const setv = (id, v) => { const e = $(id); if (e && document.activeElement !== e) e.value = v; };
   setv("#g-set-cs", G.set["CS exam date"]); setv("#g-set-da", G.set["DA exam date"]);
   setv("#g-set-hrs", G.set["Daily target hours"]); setv("#g-set-win", G.set["Study window"]);
+  gSegSet("g-set-auto", gAuto() ? "yes" : "no");
   gSegSet("g-set-conf", String(G.set["Dates confirmed"]).toLowerCase() === "yes" ? "yes" : "no");
 }
 /* one-line AIR 1 strip on the Today tab: study + work at one glance */
 function gRenderStrip(){
+  gRenderChecklist();
   const el = $("#g-strip"); if (!el) return;
   if (!G.loaded){ el.style.display = "none"; return; }
   const d0 = todayStr(), tmin = G.log.filter(l => l.date === d0).reduce((s, l) => s + l.min, 0), nx = gNextItem();
   el.style.display = "";
   const nb = G.cal.events.filter(e => e.study && !e.done && e.e > new Date())[0];
   el.innerHTML = '<b>🎖️ AIR 1</b> ' + gH(tmin) + ' / ' + gH(gTargetMin()) + (nb ? ' · next block ' + gHM(nb.s) : "") + (nx ? ' · ' + gEsc(nx.it.t) : ' · mission ✓');
+}
+
+/* ---------- AIR 1 daily non-negotiables (auto-ticked from what you log) ---------- */
+function gChecklist(){
+  const d0 = todayStr(), tgt = gTargetMin(), L = G.log.filter(l => l.date === d0);
+  const sum = f => L.reduce((s, l) => s + f(l), 0);
+  const mins = sum(l => l.min), qs = sum(l => l.qs), cor = sum(l => l.cor);
+  const math = sum(l => gPoolOf(l.p, l.s) === "math" ? l.min : 0);
+  const apt = sum(l => gPoolOf(l.p, l.s) === "apt" ? l.min : 0);
+  const cs = L.some(l => l.p === "CS" || l.p === "BOTH"), da = L.some(l => l.p === "DA" || l.p === "BOTH");
+  const due = gDue().length, m = gMission();
+  const mDone = m ? m.items.filter(it => gItemDone(it, d0)).length : 0, mN = m ? m.items.length : 0;
+  const mathGoal = Math.min(90, Math.round(tgt * 0.2));
+  return [
+    { n: "Study " + gH(Math.round(tgt * 0.9)) + "+", v: gH(mins), ok: mins >= tgt * 0.9 },
+    { n: "Maths block " + mathGoal + "m+", v: math + "m", ok: math >= mathGoal },
+    { n: "Both papers moved (CS + DA)", v: (cs ? "CS ✓" : "CS –") + " " + (da ? "DA ✓" : "DA –"), ok: cs && da },
+    { n: "30+ PYQs solved", v: String(qs), ok: qs >= 30 },
+    { n: "Accuracy 70%+ (on 10+ Qs)", v: qs ? gPct(cor / qs) : "—", ok: qs >= 10 && cor / qs >= 0.7 },
+    { n: "Due revisions cleared", v: due ? due + " left" : "0 left", ok: due === 0 },
+    { n: "Aptitude 20m+", v: apt + "m", ok: apt >= 20 },
+    { n: "Mistakes written down", v: L.filter(l => l.note).length + " notes", ok: L.some(l => l.note) },
+    { n: "Mission 100% complete", v: mDone + "/" + mN, ok: mN > 0 && mDone === mN }
+  ];
+}
+function gRenderChecklist(){
+  const boxes = [["#g-check", "#g-kpill"], ["#g-check-today", "#g-kpill-today"]];
+  const card = $("#g-check-card");
+  if (card) card.style.display = G.loaded ? "" : "none";
+  if (!G.loaded) return;
+  const ck = gChecklist(), ok = ck.filter(c => c.ok).length;
+  const html = ck.map(c => '<div class="row' + (c.ok ? " done" : "") + '" style="cursor:default"><div class="cb">' + (c.ok ? "✓" : "") + '</div><label>' + gEsc(c.n) + '</label><span class="duechip' + (c.ok ? "" : " over") + '">' + gEsc(c.v) + '</span></div>').join("") +
+    '<div class="gsub" style="margin-top:8px">Ticks itself from your AIR 1 logs. 9/9 every day is the AIR 1 standard.</div>';
+  boxes.forEach(([b, p]) => { const e = $(b); if (e){ e.innerHTML = html; } const q = $(p); if (q) q.textContent = ok + "/" + ck.length; });
 }
 
 /* ---------- interactions ---------- */
@@ -570,7 +608,7 @@ async function gSaveLog(){
     }
     gCacheSave(); bump("gateLog");
     $("#dlgGate").close(); gateRender(); gRenderStrip();
-    gCalMarkDone(t ? gKey(t) : "weekly-test");
+    if (gAuto()) gCalSync(true); else gCalMarkDone(t ? gKey(t) : "weekly-test");
     toast("Logged ✓ +" + (min + 2 * cor + (type === "Revise" ? 15 : 0)) + " XP");
   }catch(e){ toast(e.message); }
   btn.disabled = false;
@@ -605,7 +643,8 @@ async function gSaveSettings(){
   const vals = { "CS exam date": gNormDate($("#g-set-cs").value), "DA exam date": gNormDate($("#g-set-da").value),
                  "Dates confirmed": $("#g-set-conf").dataset.v === "yes" ? "yes" : "no",
                  "Daily target hours": String(Math.min(16, Math.max(1, gNum($("#g-set-hrs").value) || 10))),
-                 "Study window": win || "06:00-23:00" };
+                 "Study window": win || "06:00-23:00",
+                 "Auto-plan Calendar": $("#g-set-auto").dataset.v === "no" ? "no" : "yes" };
   const keys = G.setRows.map(r => r[0]);
   Object.keys(vals).forEach(k => { if (!keys.includes(k)) keys.push(k); });
   const merged = {}; G.setRows.forEach(r => merged[r[0]] = r[1]); Object.assign(merged, vals);
@@ -613,6 +652,7 @@ async function gSaveSettings(){
   try{
     await api(gURL("set", "A2:B" + (G.setRows.length + 1)) + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: G.setRows }) });
     gApplySet(); gCacheSave(); gateRender(); gRenderStrip(); toast("AIR 1 settings saved ✓");
+    if (gAuto()) gCalSync(true);
   }catch(e){ toast(e.message); }
 }
 
@@ -651,17 +691,21 @@ async function gCalLoad(){
   const s = new Date(); s.setHours(0, 0, 0, 0); const e = new Date(s); e.setDate(e.getDate() + 1);
   try{
     const js = await api(G_CAL + "?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=" + encodeURIComponent(s.toISOString()) + "&timeMax=" + encodeURIComponent(e.toISOString()));
-    const events = [], allDay = [];
+    const events = [], allDay = []; let missionEv = null;
     (js.items || []).forEach(x => {
       if (x.status === "cancelled") return;
       const title = x.summary || "(busy)";
-      if (!x.start || !x.start.dateTime){ allDay.push(title); return; }
       const pr = (x.extendedProperties && x.extendedProperties.private) || {};
+      if (!x.start || !x.start.dateTime){
+        if (pr.z1 === "mission" && pr.z1d === todayStr()) missionEv = { id: x.id, title, desc: x.description || "" };
+        else allDay.push(title);
+        return;
+      }
       const k = pr.z1 === "gate" ? (pr.z1k || "") : "";
       events.push({ id: x.id, s: new Date(x.start.dateTime), e: new Date(x.end.dateTime), title, k,
         free: x.transparency === "transparent", study: !!k || /^(✅\s*)?(🎖️\s*)?GATE\b/i.test(title), done: /^✅/.test(title) });
     });
-    G.cal = { day: todayStr(), events, allDay, err: "", stamp: Date.now() };
+    G.cal = { day: todayStr(), events, allDay, missionEv, err: "", stamp: Date.now() };
   }catch(err){ G.cal = { day: "", events: [], allDay: [], err: err.message, stamp: Date.now() }; }
 }
 async function gCalRefresh(){ await gCalLoad(); gateRender(); gRenderStrip(); toast(G.cal.err ? G.cal.err : "Calendar read ↻"); }
@@ -710,47 +754,69 @@ function gRenderCal(){
   pill.textContent = gH(gFreeMin(true)) + " free · " + gH(studyPlanned) + " study";
   box.innerHTML = html + '<div class="gsub" style="margin-top:8px">Study window ' + gHM(ws0) + '–' + gHM(we0) + ' · tap Sync after changing the mission or your day.</div>';
 }
-async function gCalSync(){
-  const m = gMission(); if (!m){ toast("Load your data first"); return; }
-  if (!tokenValid()){ toast("Signing you in — tap again after"); signIn(); return; }
-  await gCalLoad();
-  if (G.cal.err){ toast(G.cal.err); return; }
-  const d0 = todayStr(), now = new Date(), inMission = new Set(m.items.map(i => i.k));
-  const appEv = G.cal.events.filter(e => e.k);
-  const doneEv = appEv.filter(e => !e.done && gItemDone({ k: e.k }, d0));
-  const delEv = appEv.filter(e => !e.done && !inMission.has(e.k) && e.s > now);
-  const todo = m.items.filter(it => !gItemDone(it, d0) && !appEv.some(e => e.k === it.k && e.e > now && !delEv.includes(e)));
-  const [ws, we, wsT, weT] = gWin(true);
-  const blocks = [], unplaced = [];
-  if (ws < we){
-    const gaps = gGaps(G.cal.events.filter(e => !e.free && !delEv.includes(e)), ws, we);
-    let g = 0;
-    todo.forEach(it => {
-      let need = it.min, part = 1;
-      while (need > 0 && g < gaps.length){
-        const room = (gaps[g][1] - gaps[g][0]) / 6e4;
-        if (room < 25){ g++; continue; }
-        const len = Math.min(need, room), st = new Date(gaps[g][0]), en = new Date(st.getTime() + len * 6e4);
-        blocks.push({ it, s: st, e: en, part: (need > len || part > 1) ? part : 0 });
-        need -= len; part++;
-        if (need < 20) need = 0;                                  // no tiny leftover blocks
-        gaps[g][0] = new Date(en.getTime() + 10 * 6e4);          // 10-min break
-      }
-      if (need > 0) unplaced.push(it.t + " (" + Math.round(need) + "m)");
-    });
-  } else todo.forEach(it => unplaced.push(it.t));
-  if (!blocks.length && !delEv.length && !doneEv.length){
-    toast(unplaced.length ? "No free gap ≥ 25 min left in " + wsT + "–" + weT + " for: " + unplaced.join(", ") : "Calendar already matches your mission ✓", 4000);
-    return;
-  }
-  const lines = [];
-  if (blocks.length) lines.push("• Add " + blocks.length + " study block(s) in free gaps, " + gHM(blocks[0].s) + " → " + gHM(blocks[blocks.length - 1].e));
-  if (delEv.length) lines.push("• Remove " + delEv.length + " upcoming block(s) no longer in today's mission");
-  if (doneEv.length) lines.push("• Mark " + doneEv.length + " finished block(s) ✅");
-  if (unplaced.length) lines.push("\nWon't fit today: " + unplaced.join(", "));
-  if (!confirm("Sync with Google Calendar?\n\n" + lines.join("\n"))) return;
-  const title = it => "🎖️ GATE " + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " — " + it.t;
+function gAuto(){ return String(G.set["Auto-plan Calendar"] || "yes").toLowerCase() !== "no"; }
+/* One sync = make Calendar match today's mission, never double-booking:
+   ✅ finished blocks · move blocks that clash with your events or were missed · remove blocks for dropped items ·
+   place unscheduled items in free gaps only · keep the all-day "AIR 1 Mission" event current.
+   silent = auto mode (on open, after logging, after rebuild): applies without asking, then says what changed. */
+async function gCalSync(silent){
+  const m = gMission(); if (!m){ if (!silent) toast("Load your data first"); return; }
+  if (!tokenValid()){ if (!silent){ toast("Signing you in — tap again after"); signIn(); } return; }
+  if (G.syncing) return;
+  G.syncing = true;
   try{
+    await gCalLoad();
+    if (G.cal.err){ if (!silent) toast(G.cal.err); return; }
+    const d0 = todayStr(), now = new Date(), inMission = new Set(m.items.map(i => i.k));
+    const ov = (a, b) => a.s < b.e && b.s < a.e;
+    const fixed = G.cal.events.filter(e => !e.free && !e.k);           // your own events never move
+    const app = G.cal.events.filter(e => e.k).sort((a, b) => a.s - b.s);
+    const doneEv = app.filter(e => !e.done && gItemDone({ k: e.k }, d0));
+    const delEv = [], kept = []; let moved = 0, clashWith = "";
+    app.forEach(e => {
+      if (e.done || doneEv.includes(e)){ kept.push(e); return; }
+      if (!inMission.has(e.k)){ if (e.s > now) delEv.push(e); else kept.push(e); return; }
+      if (e.e <= now){ delEv.push(e); moved++; return; }                   // missed → re-place later today
+      if (e.s > now){
+        const clash = fixed.find(f => ov(f, e)) || kept.find(k => ov(k, e));
+        if (clash){ delEv.push(e); moved++; clashWith = clashWith || clash.title; return; }
+      }
+      kept.push(e);
+    });
+    const removed = delEv.length - moved;
+    const todo = m.items.filter(it => !gItemDone(it, d0) && !kept.some(e => e.k === it.k && e.e > now));
+    const [ws, we, wsT, weT] = gWin(true);
+    const blocks = [], unplaced = [];
+    if (ws < we){
+      const gaps = gGaps(G.cal.events.filter(e => !e.free && !delEv.includes(e)), ws, we);
+      let g = 0;
+      todo.forEach(it => {
+        let need = it.min, part = 1;
+        while (need > 0 && g < gaps.length){
+          const room = (gaps[g][1] - gaps[g][0]) / 6e4;
+          if (room < 25){ g++; continue; }
+          const len = Math.min(need, room), st = new Date(gaps[g][0]), en = new Date(st.getTime() + len * 6e4);
+          blocks.push({ it, s: st, e: en, part: (need > len || part > 1) ? part : 0 });
+          need -= len; part++;
+          if (need < 20) need = 0;                                  // no tiny leftover blocks
+          gaps[g][0] = new Date(en.getTime() + 10 * 6e4);          // 10-min break
+        }
+        if (need > 0) unplaced.push(it.t + " (" + Math.round(need) + "m)");
+        const mine = blocks.filter(x => x.it === it);
+        if (mine.length === 1) mine[0].part = 0;                  // single block → no "(part 1)" label
+      });
+    } else todo.forEach(it => unplaced.push(it.t));
+    const changes = blocks.length + delEv.length + doneEv.length;
+    if (!silent && changes){
+      const lines = [];
+      if (blocks.length) lines.push("• Add " + blocks.length + " study block(s) in free gaps, " + gHM(blocks[0].s) + " → " + gHM(blocks[blocks.length - 1].e));
+      if (moved) lines.push("• Move " + moved + " block(s) that clash with your events or were missed");
+      if (removed) lines.push("• Remove " + removed + " upcoming block(s) no longer in today's mission");
+      if (doneEv.length) lines.push("• Mark " + doneEv.length + " finished block(s) ✅");
+      if (unplaced.length) lines.push("\nWon't fit today: " + unplaced.join(", "));
+      if (!confirm("Sync with Google Calendar? Nothing will overlap your events.\n\n" + lines.join("\n"))) return;
+    }
+    const title = it => "🎖️ GATE " + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " — " + it.t;
     for (const e of delEv) await api(G_CAL + "/" + encodeURIComponent(e.id), { method: "DELETE" });
     for (const e of doneEv) await api(G_CAL + "/" + encodeURIComponent(e.id), { method: "PATCH", body: JSON.stringify({ summary: "✅ " + e.title, colorId: "10" }) });
     for (const b of blocks){
@@ -761,13 +827,52 @@ async function gCalSync(){
         extendedProperties: { private: { z1: "gate", z1k: b.it.k, z1d: d0 } },
         reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 5 }] } }) });
     }
-    bump("calBtn");
-    toast("Calendar synced ✓" + (unplaced.length ? " · " + unplaced.length + " didn't fit" : ""), 3500);
-  }catch(e){ toast(e.message); }
-  await gCalLoad(); gateRender(); gRenderStrip();
+    await gCalLoad();
+    await gUpsertMissionEvent();
+    if (changes){
+      bump("calBtn");
+      const parts = [];
+      if (blocks.length) parts.push("+" + blocks.length + " block" + (blocks.length > 1 ? "s" : ""));
+      if (moved) parts.push(moved + " moved" + (clashWith ? " (clash: " + clashWith + ")" : ""));
+      if (removed) parts.push(removed + " removed");
+      if (doneEv.length) parts.push(doneEv.length + " ✅");
+      toast("📅 Calendar " + (silent ? "auto-" : "") + "synced: " + parts.join(" · ") + (unplaced.length ? " · " + unplaced.length + " won't fit today" : ""), 4500);
+    } else if (!silent) toast(unplaced.length ? "No free gap ≥ 25 min left in " + wsT + "–" + weT + " for: " + unplaced.join(", ") : "Calendar already matches your mission ✓", 4000);
+  }catch(e){ if (!silent) toast(e.message); }
+  finally{ G.syncing = false; gateRender(); gRenderStrip(); }
+}
+/* all-day "🎖️ AIR 1 Mission" event (shown as free, so it never blocks time) */
+function gMissionText(){
+  const m = gMission(), d0 = todayStr();
+  const its = m ? m.items : [];
+  const done = its.filter(it => gItemDone(it, d0)).length, mins = its.reduce((s, it) => s + it.min, 0);
+  const when = it => { const ev = G.cal.events.filter(e => e.k === it.k).sort((a, b) => a.s - b.s)[0]; return ev ? gHM(ev.s) + " " : "      "; };
+  const ck = gChecklist();
+  const summary = "🎖️ AIR 1 Mission · " + done + "/" + its.length + " · " + gH(mins);
+  const description = "Today's mission (zerO1 → AIR 1):\n" +
+    its.map(it => (gItemDone(it, d0) ? "☑ " : "☐ ") + when(it) + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " " + it.min + "m — " + it.t).join("\n") +
+    "\n\nNon-negotiables " + ck.filter(c => c.ok).length + "/" + ck.length + ":\n" + ck.map(c => (c.ok ? "☑ " : "☐ ") + c.n + " (" + c.v + ")").join("\n") +
+    "\n\nLog each session in zerO1 — its block turns ✅ and this list updates.";
+  return { summary, description };
+}
+async function gUpsertMissionEvent(){
+  if (!gMission() || G.cal.day !== todayStr()) return;
+  const t = gMissionText(), me = G.cal.missionEv;
+  if (me && me.title === t.summary && me.desc === t.description) return;
+  const body = { summary: t.summary, description: t.description, transparency: "transparent", colorId: "9" };
+  if (me){
+    await api(G_CAL + "/" + encodeURIComponent(me.id), { method: "PATCH", body: JSON.stringify(body) });
+    me.title = t.summary; me.desc = t.description;
+  } else {
+    const r = await api(G_CAL, { method: "POST", body: JSON.stringify(Object.assign(body, {
+      start: { date: todayStr() }, end: { date: gAddDays(1) },
+      extendedProperties: { private: { z1: "mission", z1d: todayStr() } } })) });
+    G.cal.missionEv = { id: r.id, title: t.summary, desc: t.description };
+  }
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && curTab === "gate" && tokenValid() && Date.now() - G.cal.stamp > 60000) gCalLoad().then(() => { gateRender(); gRenderStrip(); });
+  if (document.hidden || curTab !== "gate" || !tokenValid() || Date.now() - G.cal.stamp < 60000) return;
+  if (gAuto()) gCalSync(true); else gCalLoad().then(() => { gateRender(); gRenderStrip(); });
 });
 
 /* ---------- coach: brief Claude with real numbers ---------- */
