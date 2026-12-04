@@ -273,11 +273,17 @@ function gBuildMission(keep){
     const f = target / sum;
     items.forEach(it => { if (!(keep || []).includes(it)) it.min = Math.max(20, Math.round(it.min * f / 5) * 5); });
   }
-  return { date: d0, items, note };
+  return { date: d0, items, note, target: gTargetMin() };
 }
 function gMission(){
   const d0 = todayStr();
   let m = gReadMission(d0);
+  // Daily target changed since this mission was built (e.g. 10 h → 6 h): rebuild it once, keeping finished items.
+  if (m && G.loaded && G.syl.length && m.target !== gTargetMin()){
+    const keep = m.items.filter(it => gItemDone(it, d0));
+    const nm = gBuildMission(keep); if (m.note) nm.note = m.note;
+    m = nm; try{ localStorage.setItem(gMKey(d0), JSON.stringify(m)); }catch(e){}
+  }
   const calReady = G.cal.day === d0 || !!G.cal.err || !tokenValid();
   if (!m && G.loaded && G.syl.length && calReady){ m = gBuildMission(null); try{ localStorage.setItem(gMKey(d0), JSON.stringify(m)); }catch(e){} }
   return m;
@@ -783,6 +789,7 @@ async function gCalSync(silent){
     await gCalLoad();
     if (G.cal.err){ if (!silent) toast(G.cal.err); return; }
     const d0 = todayStr(), now = new Date(), inMission = new Set(m.items.map(i => i.k));
+    const itemOf = k => m.items.find(i => i.k === k);
     const ov = (a, b) => a.s < b.e && b.s < a.e;
     const fixed = G.cal.events.filter(e => !e.free && !e.k);           // your own events never move
     const app = G.cal.events.filter(e => e.k).sort((a, b) => a.s - b.s);
@@ -795,6 +802,10 @@ async function gCalSync(silent){
       if (e.s > now){
         const clash = fixed.find(f => ov(f, e)) || kept.find(k => ov(k, e));
         if (clash){ delEv.push(e); moved++; clashWith = clashWith || clash.title; return; }
+        // mission resized this block's minutes (e.g. target lowered): re-place it at the new length
+        const it = itemOf(e.k), mine = app.filter(x => x.k === e.k && !x.done);
+        const tot = mine.reduce((s, x) => s + (x.e - x.s) / 6e4, 0);
+        if (it && mine.every(x => x.s > now) && Math.abs(tot - it.min) > 15){ delEv.push(e); moved++; return; }
       }
       kept.push(e);
     });
@@ -862,10 +873,12 @@ function gMissionText(){
   const its = m ? m.items : [];
   const done = its.filter(it => gItemDone(it, d0)).length, mins = its.reduce((s, it) => s + it.min, 0);
   const when = it => { const ev = G.cal.events.filter(e => e.k === it.k).sort((a, b) => a.s - b.s)[0]; return ev ? gHM(ev.s) + " " : "      "; };
+  const fits = it => { if (gItemDone(it, d0)) return ""; const evs = G.cal.events.filter(e => e.k === it.k); if (!evs.length) return "";
+    const got = Math.round(evs.reduce((s, e) => s + (e.e - e.s) / 6e4, 0)); return got < it.min - 10 ? " (only " + got + "m fits today)" : ""; };
   const ck = gChecklist();
   const summary = "🎖️ AIR 1 Mission · " + done + "/" + its.length + " · " + gH(mins);
   const description = "Today's mission (zerO1 → AIR 1):\n" +
-    its.map(it => (gItemDone(it, d0) ? "☑ " : "☐ ") + when(it) + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " " + it.min + "m — " + it.t).join("\n") +
+    its.map(it => (gItemDone(it, d0) ? "☑ " : "☐ ") + when(it) + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " " + it.min + "m — " + it.t + fits(it)).join("\n") +
     "\n\nNon-negotiables " + ck.filter(c => c.ok).length + "/" + ck.length + ":\n" + ck.map(c => (c.ok ? "☑ " : "☐ ") + c.n + " (" + c.v + ")").join("\n") +
     "\n\nLog each session in zerO1 — its block turns ✅ and this list updates.";
   return { summary, description };
