@@ -58,7 +58,7 @@ const G_SYL = [
   { p:"BOTH", s:"General Aptitude", pool:"apt", t:["Verbal aptitude","Quantitative aptitude","Analytical aptitude","Spatial aptitude"] }
 ];
 
-let G = { loaded:false, loading:false, stamp:0, tabsOk:false, syl:[], log:[], mocks:[], set:{}, setRows:[],
+let G = { cal:{ day:"", events:[], allDay:[], err:"", stamp:0 }, loaded:false, loading:false, stamp:0, tabsOk:false, syl:[], log:[], mocks:[], set:{}, setRows:[],
           paper: (localStorage.getItem("z1gpaper") || "CS"), open:{}, subjKeys:[], cur:null, curTitle:"" };
 
 /* ---------- small helpers ---------- */
@@ -180,6 +180,7 @@ async function gateLoad(manual){
     const v = (js.valueRanges || []).map(r => r.values || []);
     gParse(v[0], v[1], v[2], v[3]);
     G.loaded = true; G.stamp = Date.now();
+    await gCalLoad();
     gCacheSave(); gateRender(); gRenderStrip();
     if (manual) toast("AIR 1 data synced ↻");
   }catch(e){ if (manual) toast(e.message); else setStatus("⚠ AIR 1: " + e.message, true); }
@@ -248,6 +249,10 @@ function gBuildMission(keep){
     items.push({ k: "weekly-test", p: "BOTH", s: "Weekly test", t: full ? "Full-length mock + analysis" : "Topic test on this week's topics + analysis",
                  type: "Test", min: full ? 180 : 120, why: "Sunday — measure, don't guess", pri: 1 });
   }
+  if (G.cal.day === d0){
+    const free = gFreeMin(false), cap = Math.max(60, Math.round(free * 0.85 / 5) * 5) + (keep || []).reduce((s, it) => s + it.min, 0);
+    if (cap < target){ target = cap; note = (note ? note + " " : "") + "Calendar: " + gH(free) + " free in your study window → mission sized to " + gH(target) + "."; }
+  }
   items.forEach(it => { if (!it.type){ const t = gFind(it.k); it.type = t ? gTypeFor(t) : "Learn"; } });
   // fill toward target: PYQs on running topics, then a second maths block, then next topics
   let sum = items.reduce((s, it) => s + it.min, 0);
@@ -268,7 +273,8 @@ function gBuildMission(keep){
 function gMission(){
   const d0 = todayStr();
   let m = gReadMission(d0);
-  if (!m && G.loaded && G.syl.length){ m = gBuildMission(null); try{ localStorage.setItem(gMKey(d0), JSON.stringify(m)); }catch(e){} }
+  const calReady = G.cal.day === d0 || !!G.cal.err || !tokenValid();
+  if (!m && G.loaded && G.syl.length && calReady){ m = gBuildMission(null); try{ localStorage.setItem(gMKey(d0), JSON.stringify(m)); }catch(e){} }
   return m;
 }
 function gRebuild(){
@@ -353,7 +359,7 @@ function gOrders(W){
 function gVisible(){ const el = $("#tab-gate"); return el && el.style.display !== "none"; }
 function gateRender(){
   if (!gVisible()) return;
-  gRenderHead(); gRenderMission(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
+  gRenderHead(); gRenderMission(); gRenderCal(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
 }
 function gRenderHead(){
   const box = $("#g-head");
@@ -385,13 +391,13 @@ function gRenderHead(){
 }
 function gRenderMission(){
   const box = $("#g-mission"), m = gMission();
-  if (!m){ box.innerHTML = '<div class="note">Your mission is built from the syllabus once it loads.</div>'; $("#g-mpill").textContent = "—"; return; }
+  if (!m){ box.innerHTML = '<div class="note">' + (G.loaded ? "Reading today's calendar to size your mission…" : "Your mission is built from the syllabus once it loads.") + '</div>'; $("#g-mpill").textContent = "—"; return; }
   const d0 = todayStr(); let done = 0, mins = 0, dmins = 0;
   let html = m.note ? '<div class="gnote">' + gEsc(m.note) + '</div>' : "";
   m.items.forEach((it, i) => {
     const ok = gItemDone(it, d0); if (ok){ done++; dmins += it.min; } mins += it.min;
     html += '<div class="row' + (ok ? " done" : "") + '" onclick="gOpenItem(' + i + ')"><div class="cb">' + (ok ? "✓" : "") + '</div>' +
-      '<div class="gmain"><label>' + gEsc(it.t) + '</label><div class="gsub">' + gTag(it.p) + ' ' + it.type + ' · ' + it.min + 'm · ' + gEsc(it.why) + '</div></div></div>';
+      '<div class="gmain"><label>' + gEsc(it.t) + '</label><div class="gsub">' + gTag(it.p) + ' ' + gItemCal(it, ok) + it.type + ' · ' + it.min + 'm · ' + gEsc(it.why) + '</div></div></div>';
   });
   const due = gDue().length;
   html += '<div class="gsub" style="margin-top:8px">' + gH(mins) + ' planned · ' + gH(dmins) + ' done' + (due ? ' · ' + due + ' revision' + (due > 1 ? "s" : "") + ' due' : "") + '</div>';
@@ -499,7 +505,8 @@ function gRenderStrip(){
   if (!G.loaded){ el.style.display = "none"; return; }
   const d0 = todayStr(), tmin = G.log.filter(l => l.date === d0).reduce((s, l) => s + l.min, 0), nx = gNextItem();
   el.style.display = "";
-  el.innerHTML = '<b>🎖️ AIR 1</b> ' + gH(tmin) + ' / ' + gH(gTargetMin()) + (nx ? ' · next: ' + gEsc(nx.it.t) : ' · mission ✓');
+  const nb = G.cal.events.filter(e => e.study && !e.done && e.e > new Date())[0];
+  el.innerHTML = '<b>🎖️ AIR 1</b> ' + gH(tmin) + ' / ' + gH(gTargetMin()) + (nb ? ' · next block ' + gHM(nb.s) : "") + (nx ? ' · ' + gEsc(nx.it.t) : ' · mission ✓');
 }
 
 /* ---------- interactions ---------- */
@@ -563,6 +570,7 @@ async function gSaveLog(){
     }
     gCacheSave(); bump("gateLog");
     $("#dlgGate").close(); gateRender(); gRenderStrip();
+    gCalMarkDone(t ? gKey(t) : "weekly-test");
     toast("Logged ✓ +" + (min + 2 * cor + (type === "Revise" ? 15 : 0)) + " XP");
   }catch(e){ toast(e.message); }
   btn.disabled = false;
@@ -608,67 +616,159 @@ async function gSaveSettings(){
   }catch(e){ toast(e.message); }
 }
 
-/* ---------- fit the mission into today's free Calendar gaps ---------- */
-async function gSchedule(){
+/* ---------- two-way Google Calendar sync ----------
+   Calendar → app: today's events are read on every load; the mission is sized to the free time,
+                   each mission item shows its block time (or "missed"), the schedule card shows gaps.
+   App → Calendar: logging a session marks its block ✅ (green); "Sync with Calendar" adds blocks for
+                   unscheduled/missed items in free gaps and removes future blocks for items no longer in
+                   today's mission. Blocks made by the app carry a private tag, so manual events are never touched. */
+const G_CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const gHM = d => d.toTimeString().slice(0, 5);
+function gWin(fromNow){
+  const [ws, we] = String(G.set["Study window"] || "06:00-23:00").split("-").map(x => x.trim());
+  const at = hm => { const [h, mi] = hm.split(":").map(Number); const d = new Date(); d.setHours(h, mi || 0, 0, 0); return d; };
+  let s = at(ws);
+  if (fromNow){ const n = new Date(); n.setSeconds(0, 0); n.setMinutes(Math.ceil((n.getMinutes() + 1) / 5) * 5); if (n > s) s = n; }
+  return [s, at(we), ws, we];
+}
+function gGaps(busy, from, to){
+  const gaps = []; let cur = from;
+  busy.slice().sort((a, b) => a.s - b.s).forEach(b => {
+    if (b.e <= cur || b.s >= to) { if (b.e > cur && b.s < to) cur = b.e; return; }
+    if (b.s > cur) gaps.push([new Date(cur), new Date(Math.min(b.s, to))]);
+    if (b.e > cur) cur = b.e;
+  });
+  if (cur < to) gaps.push([new Date(cur), new Date(to)]);
+  return gaps;
+}
+const gGapMin = gaps => gaps.reduce((s, g) => s + Math.max(0, (g[1] - g[0]) / 6e4), 0);
+function gFreeMin(includeStudy){
+  const [s, e] = gWin(true); if (s >= e) return 0;
+  return gGapMin(gGaps(G.cal.events.filter(x => !x.free && (includeStudy || !x.study)), s, e));
+}
+async function gCalLoad(){
+  if (!tokenValid()) return;
+  const s = new Date(); s.setHours(0, 0, 0, 0); const e = new Date(s); e.setDate(e.getDate() + 1);
+  try{
+    const js = await api(G_CAL + "?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=" + encodeURIComponent(s.toISOString()) + "&timeMax=" + encodeURIComponent(e.toISOString()));
+    const events = [], allDay = [];
+    (js.items || []).forEach(x => {
+      if (x.status === "cancelled") return;
+      const title = x.summary || "(busy)";
+      if (!x.start || !x.start.dateTime){ allDay.push(title); return; }
+      const pr = (x.extendedProperties && x.extendedProperties.private) || {};
+      const k = pr.z1 === "gate" ? (pr.z1k || "") : "";
+      events.push({ id: x.id, s: new Date(x.start.dateTime), e: new Date(x.end.dateTime), title, k,
+        free: x.transparency === "transparent", study: !!k || /^(✅\s*)?(🎖️\s*)?GATE\b/i.test(title), done: /^✅/.test(title) });
+    });
+    G.cal = { day: todayStr(), events, allDay, err: "", stamp: Date.now() };
+  }catch(err){ G.cal = { day: "", events: [], allDay: [], err: err.message, stamp: Date.now() }; }
+}
+async function gCalRefresh(){ await gCalLoad(); gateRender(); gRenderStrip(); toast(G.cal.err ? G.cal.err : "Calendar read ↻"); }
+function gItemCal(it, done){
+  if (G.cal.day !== todayStr()) return "";
+  const evs = G.cal.events.filter(e => e.k === it.k).sort((a, b) => a.s - b.s);
+  if (!evs.length) return "";
+  const now = new Date(), up = evs.find(e => e.e > now);
+  if (done) return '<span class="cchip ok">📅 ' + gHM(evs[0].s) + '</span> ';
+  if (up) return '<span class="cchip">📅 ' + gHM(up.s) + '</span> ';
+  return '<span class="cchip miss">missed ' + gHM(evs[evs.length - 1].s) + '</span> ';
+}
+async function gCalMarkDone(k){
+  if (!tokenValid() || G.cal.day !== todayStr()) return;
+  for (const e of G.cal.events.filter(x => x.k === k && !x.done)){
+    try{
+      await api(G_CAL + "/" + encodeURIComponent(e.id), { method: "PATCH", body: JSON.stringify({ summary: "✅ " + e.title, colorId: "10" }) });
+      e.title = "✅ " + e.title; e.done = true;
+    }catch(err){}
+  }
+  gateRender();
+}
+function gShortTitle(e){
+  if (!e.study) return e.title;
+  const m = e.title.match(/^(✅\s*)?(?:🎖️\s*)?GATE\s*(?:CS\+DA|CS|DA)?\s*·?\s*(?:Learn|Practice|Revise|Test)?\s*—\s*(.+)$/);
+  return m ? (m[1] ? "✅ " : "📘 ") + m[2] : e.title;
+}
+function gRenderCal(){
+  const box = $("#g-cal"); if (!box) return;
+  const pill = $("#g-cpill");
+  if (G.cal.err){ box.innerHTML = '<div class="note">Calendar not readable: ' + gEsc(G.cal.err) + '</div>'; pill.textContent = "—"; return; }
+  if (G.cal.day !== todayStr()){ box.innerHTML = '<div class="note">' + (tokenValid() ? "Reading today's Google Calendar…" : "Sign in to see today's Google Calendar here.") + '</div>'; pill.textContent = "—"; return; }
+  const now = new Date(), [ws0, we0] = gWin(false);
+  const evs = G.cal.events.slice().sort((a, b) => a.s - b.s);
+  let html = G.cal.allDay.length ? '<div class="gsub" style="margin-bottom:6px">All day: ' + G.cal.allDay.map(gEsc).join(" · ") + '</div>' : "";
+  // timeline: events plus free gaps (≥ 20 min, still ahead) inside the study window
+  const rows = evs.map(e => ({ t: e.s, html: '<div class="crow' + (e.study ? " study" : "") + (e.done ? " done" : "") + (e.e <= now ? " past" : "") + (e.s <= now && e.e > now ? " now" : "") + '"><span class="ct">' + gHM(e.s) + '–' + gHM(e.e) + '</span><span class="cn">' + gEsc(gShortTitle(e)) + '</span></div>' }));
+  const [fs, fe] = gWin(true);
+  if (fs < fe) gGaps(G.cal.events.filter(x => !x.free), fs, fe).forEach(g => {
+    const m = (g[1] - g[0]) / 6e4;
+    if (m >= 20) rows.push({ t: g[0], html: '<div class="crow free"><span class="ct">' + gHM(g[0]) + '–' + gHM(g[1]) + '</span><span class="cn">Free · ' + gH(m) + '</span></div>' });
+  });
+  rows.sort((a, b) => a.t - b.t);
+  html += rows.length ? rows.map(r => r.html).join("") : '<div class="note">Nothing on your calendar today.</div>';
+  const studyPlanned = evs.filter(e => e.study).reduce((s, e) => s + (e.e - e.s) / 6e4, 0);
+  pill.textContent = gH(gFreeMin(true)) + " free · " + gH(studyPlanned) + " study";
+  box.innerHTML = html + '<div class="gsub" style="margin-top:8px">Study window ' + gHM(ws0) + '–' + gHM(we0) + ' · tap Sync after changing the mission or your day.</div>';
+}
+async function gCalSync(){
   const m = gMission(); if (!m){ toast("Load your data first"); return; }
   if (!tokenValid()){ toast("Signing you in — tap again after"); signIn(); return; }
-  const d0 = todayStr(), left = m.items.filter(it => !gItemDone(it, d0));
-  if (!left.length){ toast("Nothing left — mission complete"); return; }
-  const [ws, we] = String(G.set["Study window"] || "06:00-23:00").split("-").map(s => s.trim());
-  const at = hm => { const [h, mi] = hm.split(":").map(Number); const d = new Date(); d.setHours(h, mi || 0, 0, 0); return d; };
-  const now = new Date(); now.setSeconds(0, 0); now.setMinutes(Math.ceil((now.getMinutes() + 1) / 15) * 15);
-  const winStart = new Date(Math.max(now, at(ws))), winEnd = at(we);
-  if (winStart >= winEnd){ toast("Study window for today is over (" + ws + "–" + we + ")"); return; }
-  let busy = [], already = new Set();
-  try{
-    const js = await api("https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=100" +
-      "&timeMin=" + encodeURIComponent(winStart.toISOString()) + "&timeMax=" + encodeURIComponent(winEnd.toISOString()));
-    (js.items || []).forEach(e => {
-      if (!e.start || !e.start.dateTime || e.transparency === "transparent" || e.status === "cancelled") return;
-      busy.push([new Date(e.start.dateTime), new Date(e.end.dateTime)]);
-      if ((e.summary || "").indexOf("🎖️ GATE") === 0) already.add(e.summary.replace(/ \(part \d+\)$/, ""));
-    });
-  }catch(e){ toast(e.message); return; }
-  busy.sort((a, b) => a[0] - b[0]);
-  // free gaps inside the window
-  const gaps = []; let cur = winStart;
-  busy.forEach(([s, e]) => { if (s > cur) gaps.push([new Date(cur), new Date(Math.min(s, winEnd))]); if (e > cur) cur = e; });
-  if (cur < winEnd) gaps.push([new Date(cur), winEnd]);
-  const title = it => "🎖️ GATE " + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " — " + it.t;
-  const todo = left.filter(it => !already.has(title(it)));
-  if (!todo.length){ toast("Remaining mission is already on your Calendar ✓"); return; }
+  await gCalLoad();
+  if (G.cal.err){ toast(G.cal.err); return; }
+  const d0 = todayStr(), now = new Date(), inMission = new Set(m.items.map(i => i.k));
+  const appEv = G.cal.events.filter(e => e.k);
+  const doneEv = appEv.filter(e => !e.done && gItemDone({ k: e.k }, d0));
+  const delEv = appEv.filter(e => !e.done && !inMission.has(e.k) && e.s > now);
+  const todo = m.items.filter(it => !gItemDone(it, d0) && !appEv.some(e => e.k === it.k && e.e > now && !delEv.includes(e)));
+  const [ws, we, wsT, weT] = gWin(true);
   const blocks = [], unplaced = [];
-  let g = 0;
-  todo.forEach(it => {
-    let need = it.min, part = 1;
-    while (need > 0 && g < gaps.length){
-      const [gs, ge] = gaps[g], room = (ge - gs) / 6e4;
-      if (room < 25){ g++; continue; }
-      const len = Math.min(need, room);
-      const end = new Date(gs.getTime() + len * 6e4);
-      blocks.push({ it, s: new Date(gs), e: end, part: (need > len || part > 1) ? part : 0 });
-      need -= len; part++;
-      gaps[g][0] = new Date(end.getTime() + 10 * 6e4);          // 10-min break
-    }
-    if (need > 0) unplaced.push(it.t + " (" + Math.round(need) + "m)");
-  });
-  if (!blocks.length){ toast("No free gap ≥ 25 min left today between " + ws + " and " + we); return; }
-  const hm = d => d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-  const msg = "Add " + blocks.length + " study block(s) to Google Calendar in today's free gaps (" + hm(blocks[0].s) + " → " + hm(blocks[blocks.length - 1].e) + ")?" +
-              (unplaced.length ? "\n\nWon't fit today: " + unplaced.join(", ") : "");
-  if (!confirm(msg)) return;
+  if (ws < we){
+    const gaps = gGaps(G.cal.events.filter(e => !e.free && !delEv.includes(e)), ws, we);
+    let g = 0;
+    todo.forEach(it => {
+      let need = it.min, part = 1;
+      while (need > 0 && g < gaps.length){
+        const room = (gaps[g][1] - gaps[g][0]) / 6e4;
+        if (room < 25){ g++; continue; }
+        const len = Math.min(need, room), st = new Date(gaps[g][0]), en = new Date(st.getTime() + len * 6e4);
+        blocks.push({ it, s: st, e: en, part: (need > len || part > 1) ? part : 0 });
+        need -= len; part++;
+        if (need < 20) need = 0;                                  // no tiny leftover blocks
+        gaps[g][0] = new Date(en.getTime() + 10 * 6e4);          // 10-min break
+      }
+      if (need > 0) unplaced.push(it.t + " (" + Math.round(need) + "m)");
+    });
+  } else todo.forEach(it => unplaced.push(it.t));
+  if (!blocks.length && !delEv.length && !doneEv.length){
+    toast(unplaced.length ? "No free gap ≥ 25 min left in " + wsT + "–" + weT + " for: " + unplaced.join(", ") : "Calendar already matches your mission ✓", 4000);
+    return;
+  }
+  const lines = [];
+  if (blocks.length) lines.push("• Add " + blocks.length + " study block(s) in free gaps, " + gHM(blocks[0].s) + " → " + gHM(blocks[blocks.length - 1].e));
+  if (delEv.length) lines.push("• Remove " + delEv.length + " upcoming block(s) no longer in today's mission");
+  if (doneEv.length) lines.push("• Mark " + doneEv.length + " finished block(s) ✅");
+  if (unplaced.length) lines.push("\nWon't fit today: " + unplaced.join(", "));
+  if (!confirm("Sync with Google Calendar?\n\n" + lines.join("\n"))) return;
+  const title = it => "🎖️ GATE " + (it.p === "BOTH" ? "CS+DA" : it.p) + " · " + it.type + " — " + it.t;
   try{
+    for (const e of delEv) await api(G_CAL + "/" + encodeURIComponent(e.id), { method: "DELETE" });
+    for (const e of doneEv) await api(G_CAL + "/" + encodeURIComponent(e.id), { method: "PATCH", body: JSON.stringify({ summary: "✅ " + e.title, colorId: "10" }) });
     for (const b of blocks){
-      await api("https://www.googleapis.com/calendar/v3/calendars/primary/events", { method: "POST", body: JSON.stringify({
+      await api(G_CAL, { method: "POST", body: JSON.stringify({
         summary: title(b.it) + (b.part ? " (part " + b.part + ")" : ""),
-        description: b.it.s + " — " + gObjective(b.it.type) + "\nLog it in zerO1 → AIR 1 when done.",
-        start: { dateTime: b.s.toISOString() }, end: { dateTime: b.e.toISOString() },
+        description: b.it.s + " — " + gObjective(b.it.type) + "\nLog it in zerO1 → AIR 1 when done (the block turns ✅).",
+        start: { dateTime: b.s.toISOString() }, end: { dateTime: b.e.toISOString() }, colorId: "9",
+        extendedProperties: { private: { z1: "gate", z1k: b.it.k, z1d: d0 } },
         reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 5 }] } }) });
     }
     bump("calBtn");
-    toast("✓ " + blocks.length + " blocks on Calendar" + (unplaced.length ? " · " + unplaced.length + " didn't fit" : ""), 4000);
+    toast("Calendar synced ✓" + (unplaced.length ? " · " + unplaced.length + " didn't fit" : ""), 3500);
   }catch(e){ toast(e.message); }
+  await gCalLoad(); gateRender(); gRenderStrip();
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && curTab === "gate" && tokenValid() && Date.now() - G.cal.stamp > 60000) gCalLoad().then(() => { gateRender(); gRenderStrip(); });
+});
 
 /* ---------- coach: brief Claude with real numbers ---------- */
 function gBrief(q){

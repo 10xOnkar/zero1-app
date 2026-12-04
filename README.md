@@ -89,7 +89,9 @@ Built for **overlap and time efficiency**: one plan for both papers that fits ar
 
 - **Overlap first:** topics shared by both papers (linear algebra, probability, calculus basics, data structures, searching/sorting/graphs, DBMS core, aptitude) are tagged **CS+DA**. They are studied once and count for both papers, and the planner picks them first.
 - **Today's Mission (~10 h, adjustable):** due revisions → maths block (weak area) → CS core → DA core → weakest topic practice → aptitude, then filled with PYQ practice. Unfinished items carry over. If yesterday was under 50 % done, today's load drops 15 %. Sundays add a test.
-- **📅 Fit into my day:** reads today's Google Calendar and places the remaining blocks only in free gaps inside your study window (default 06:00–23:00). It splits blocks around meetings, adds 10-min breaks, sets 5-min reminders and lists anything that won't fit. Running it again doesn't duplicate blocks.
+- **📅 Two-way Google Calendar sync:**
+  - *Calendar → app:* today's events load with your data. **Today's Schedule** shows a timeline with free gaps. The mission is sized to the free time in your study window, so a heavy work day gets a smaller, realistic mission. Each mission item shows its block time, or **missed** if the block passed without a log. Moving a block in Calendar updates the time shown in the app.
+  - *App → Calendar:* logging a session turns its block **✅ green** automatically. **Sync with Calendar** adds blocks for unscheduled or missed items in free gaps (10-min breaks, no fragments under 20 min, 5-min reminders) and removes upcoming blocks for items you dropped from the mission. It shows what will change before it does anything. Only blocks the app created (private tag) are ever changed or removed; your own events are never touched. Events titled "GATE …" count as study time.
 - **Logging:** tap a mission item or topic, then enter minutes, questions and correct answers, plus confidence 1–5 and a mistake note. Status updates automatically:
   Not Started → Learning → Practising → Revision → **Completed**. Completed needs 3+ revisions, 20+ questions, 70 %+ accuracy and confidence 4+, so watching a lecture never completes a topic. Under 50 % accuracy marks it **Needs Improvement**.
 - **Spaced revision:** first recall the next day, then 1 → 3 → 7 → 15 → 30 → 60 → 90 days. Recall rating: Forgot resets the ladder, Hard halves the step, Good moves up 1, Easy moves up 2.
@@ -97,7 +99,8 @@ Built for **overlap and time efficiency**: one plan for both papers that fits ar
 - **Weekly report:** hours vs target, CS/DA split, maths share, shared-topic share, questions, accuracy, revisions, days ≥ 1 h, a 14-day chart, weak topics and rule-based orders for next week.
 - **Discipline:** streak (days with ≥ 1 h logged), XP (1 per minute + 2 per correct answer + revisions + mocks), ranks Recruit → Field Marshal, milestone badges.
 - **Coach:** copies a brief with your real numbers plus your question and opens Claude. It's free, and no API key lives in the public app.
-- **Today tab strip:** one line showing GATE hours vs target and the next item, so work and study are visible together.
+- **Today tab strip:** one line showing GATE hours vs target, your next study block and the next item, so work and study are visible together.
+- **Layout:** one column on phones. On wide screens (Mac, iPad landscape) Today, AIR 1 and Dashboard show two columns side by side (on AIR 1: mission on the left, schedule on the right).
 
 **Data:** four tabs added automatically to the same Growth Log sheet on first open:
 `GATE Syllabus` (one row per topic — edit/add topics here; the app adapts), `GATE Log` (one row per session), `GATE Mocks`, `GATE Settings` (exam dates, daily hours, study window).

@@ -99,10 +99,26 @@
   .tgt-edit{display:flex; gap:8px; margin-top:12px}
   .tgt-edit input{flex:1}
   .tgt-edit .btn{flex:0 0 auto}
-  /* desktop: same single-column stack as mobile — avoids column-packing gaps entirely */
+  /* phone: one column. wide screens (Mac, iPad landscape): two fixed columns side by side —
+     each column stacks on its own, so there are no masonry gaps */
   #tab-today, #tab-gate, #tab-dash{display:block}
-  @media (min-width:900px){
-    .wrap{max-width:640px}
+  .col{min-width:0}
+  @media (min-width:980px){
+    .wrap{max-width:1180px; padding:24px 28px}
+    .cols{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start}
+    header{margin-bottom:18px}
+    header h1{font-size:26px}
+    .card{padding:20px 22px}
+    .row label{font-size:15px}
+    .gstrip{font-size:14px}
+    .tabbar .in{max-width:720px}
+    .toast{bottom:96px}
+  }
+  @media (max-width:420px){
+    .wrap{padding:14px 12px}
+    .card{padding:15px 14px}
+    .gbig{font-size:28px}
+    .gline b{min-width:66px}
   }
   details summary{cursor:pointer; color:var(--mut); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; margin-top:12px}
   /* tabs */
@@ -177,6 +193,18 @@
   .g2{display:grid; grid-template-columns:1fr 1fr; gap:8px} .g3{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
   .dh{font-size:15px; margin:0 0 4px; color:var(--tx)}
   .seg.sm button{padding:8px 2px; font-size:12px}
+  .crow{display:flex; gap:10px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.05); font-size:13px; align-items:baseline}
+  .crow:last-child{border-bottom:none}
+  .crow .ct{min-width:92px; color:var(--mut); font-variant-numeric:tabular-nums; font-size:12px}
+  .crow .cn{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .crow.study .cn{color:var(--blue); font-weight:600}
+  .crow.done .cn{color:var(--green)}
+  .crow.past{opacity:.5}
+  .crow.now{background:rgba(124,196,255,.06); border-radius:8px; padding-left:6px}
+  .crow.free .cn{color:var(--mut2); font-style:italic}
+  .cchip{display:inline-block; font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; background:rgba(124,196,255,.12); color:var(--blue); vertical-align:1px}
+  .cchip.ok{background:rgba(134,232,143,.12); color:var(--green)}
+  .cchip.miss{background:rgba(255,158,196,.14); color:var(--pink)}
 </style>
 </head>
 <body>
@@ -236,6 +264,7 @@
     <!-- TODAY TAB -->
     <div id="tab-today">
       <div class="gstrip" id="g-strip" style="display:none" onclick="switchTab('gate')"></div>
+      <div class="cols"><div class="col">
       <div class="card c-green">
         <h2><span>Daily Discipline Checklist</span> <span class="pill" id="pct">0/0</span> <span class="pill" id="editHabitsBtn" style="cursor:pointer; display:none; background:rgba(124,196,255,.14); color:var(--blue)" onclick="openEditHabits()">✏️ Edit</span></h2>
         <div id="habits"></div>
@@ -255,6 +284,7 @@
         </div>
       </div>
 
+      </div><div class="col">
       <div class="card c-blue">
         <h2><span>📋 Google Tasks — synced</span> <span class="pill" style="cursor:pointer; background:rgba(124,196,255,.14); color:var(--blue)" onclick="loadTasks(true)">↻ refresh</span></h2>
         <div id="tk-list"><div class="note">Loading…</div></div>
@@ -271,19 +301,27 @@
           <button onclick="setEnergy('Low')">Low</button>
         </div>
       </div>
+      </div></div>
     </div>
 
     <!-- AIR 1 (GATE 2027) TAB -->
     <div id="tab-gate" style="display:none">
+      <div class="cols"><div class="col">
       <div class="card c-green" id="g-head"></div>
 
       <div class="card">
         <h2><span>Today's Mission</span> <span class="pill" id="g-mpill">—</span></h2>
         <div id="g-mission"></div>
         <div class="btns">
-          <button class="btn" onclick="gSchedule()">📅 Fit into my day</button>
+          <button class="btn" onclick="gCalSync()">📅 Sync with Calendar</button>
           <button class="btn ghost" onclick="gRebuild()">↻ Rebuild</button>
         </div>
+      </div>
+      </div><div class="col">
+
+      <div class="card c-blue">
+        <h2><span>Today's Schedule</span> <span class="pill" id="g-cpill" style="cursor:pointer" onclick="gCalRefresh()">—</span></h2>
+        <div id="g-cal"></div>
       </div>
 
       <details class="card c-blue" id="g-syl-d" ontoggle="gateRender()">
@@ -324,10 +362,12 @@
         <div class="btns"><button class="btn ghost" onclick="gateLoad(true)">↻ Sync</button><button class="btn" onclick="gSaveSettings()">Save</button></div>
         <div class="note" style="margin-top:10px">Data lives in your Growth Log sheet: tabs <b>GATE Syllabus · GATE Log · GATE Mocks · GATE Settings</b>. Add or edit topics directly in <b>GATE Syllabus</b> — the app adapts. Topics are seeded from the official GATE CS &amp; DA syllabus (2025–26); check them against the GATE 2027 brochure when it's out.</div>
       </details>
+      </div></div>
     </div>
 
     <!-- DASHBOARD TAB -->
     <div id="tab-dash" style="display:none">
+      <div class="cols"><div class="col">
       <div class="card c-yellow">
         <h2><span id="d-month">This month</span> <span id="d-chip"></span></h2>
         <div class="goal-top">
@@ -347,6 +387,7 @@
         </div>
       </div>
 
+      </div><div class="col">
       <div class="card c-blue">
         <h2>Trends</h2>
         <div class="clbl">Cumulative ₹ vs pace</div>
@@ -360,6 +401,7 @@
         <h2>Earnings by month</h2>
         <canvas id="cv-months"></canvas>
       </div>
+      </div></div>
     </div>
 
     <div class="status" id="status" onclick="flushSave(true)"></div>

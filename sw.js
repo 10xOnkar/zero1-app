@@ -1,4 +1,4 @@
-const CACHE = "zero1-v17";
+const CACHE = "zero1-v18";
 const SHELL = ["./", "./index.html", "./gate.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
