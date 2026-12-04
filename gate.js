@@ -218,7 +218,37 @@ function gPick(pool, used){
   return c.find(t => active(t.status) && t.p === "BOTH") || c.find(t => active(t.status))
       || c.find(t => t.status === "Not Started" && t.p === "BOTH") || c.find(t => t.status === "Not Started") || null;
 }
-function gWhy(t, base){ return base; }   // the yellow CS+DA tag already shows the overlap
+function gWhy(t, base){ return base; }
+
+/* ---------- rank-1 roadmap: the phase decides what each day's mission looks like ----------
+   Counted back from your first paper (E). Cover → Drill → Mock → Taper. Rebuilt every day from your real
+   progress, so the pace adapts: fall behind and blocks get shorter but more topics per day. */
+const G_PHASES = [
+  { id: "cover", name: "Cover",  icon: "📘", until: -28, goal: "Learn every topic once with its PYQs" },
+  { id: "drill", name: "Drill",  icon: "🎯", until: -12, goal: "PYQs on every topic, subject tests Wed + Sun, fix weak spots" },
+  { id: "mock",  name: "Mock",   icon: "🧪", until: -2,  goal: "Full mock every other day + analysis, revise weak areas" },
+  { id: "taper", name: "Taper",  icon: "🧘", until: 0,   goal: "Formula sheets and light revision only, sleep well" }
+];
+function gFirstExam(){ return [G.set["CS exam date"], G.set["DA exam date"]].filter(Boolean).sort()[0] || "2027-02-06"; }
+function gRoadmap(d0){
+  d0 = d0 || todayStr();
+  const E = gFirstExam(), left = gDaysBetween(d0, E);
+  let i = G_PHASES.findIndex(ph => left > -ph.until);
+  if (i < 0) i = G_PHASES.length - 1;
+  const ph = G_PHASES[i], phaseEnd = gAddDays(ph.until, E), daysInPhase = Math.max(1, gDaysBetween(d0, phaseEnd));
+  const real = G.syl.filter(t => t.pool !== "apt");
+  const fresh = real.filter(t => t.status === "Not Started").length;
+  const coverEnd = gAddDays(G_PHASES[0].until, E), coverDays = Math.max(1, gDaysBetween(d0, coverEnd));
+  const pace = ph.id === "cover" ? fresh / coverDays : 0;
+  // pace actually achieved: topics first studied in the last 7 days
+  const first = {}; G.log.forEach(l => { const k = l.p + "|" + l.s + "|" + l.t; if (!first[k] || l.date < first[k]) first[k] = l.date; });
+  const wk = gAddDays(-7, d0), done7 = Object.values(first).filter(d => d > wk && d <= d0).length;
+  const dow = new Date(d0 + "T12:00:00").getDay();
+  const test = ph.id === "cover" ? (dow === 0 ? 120 : 0)
+             : ph.id === "drill" ? ((dow === 0 || dow === 3) ? (dow === 0 && gOverall() >= .35 ? 180 : 120) : 0)
+             : ph.id === "mock"  ? (left % 2 === 0 ? 180 : 0) : 0;
+  return { ...ph, idx: i, E, left, phaseEnd, daysInPhase, fresh, total: real.length, pace, perDay: Math.ceil(pace), done7, test };
+}   // the yellow CS+DA tag already shows the overlap
 function gBuildMission(keep){
   const d0 = todayStr();
   let target = gTargetMin(), note = "";
@@ -241,19 +271,36 @@ function gBuildMission(keep){
       });
     }
   }
-  gDue().slice(0, 4).forEach(t => add(t, "Revise", 25, t.next < d0 ? "Overdue " + gDaysBetween(t.next, d0) + "d" : "Revision due", 1));
-  add(gPick("math", used), null, 120, "Maths — weak flank, daily", 1);
-  add(gPick("cs", used), null, 150, "CS core", 2);
-  add(gPick("da", used), null, 120, "DA core", 2);
-  const w = G.syl.filter(t => t.qs >= 5 && !used.has(gKey(t)) && t.cor / t.qs < 0.7).sort((a, b) => a.cor / a.qs - b.cor / b.qs)[0];
-  if (w) add(w, "Practice", 60, "Weak spot " + gPct(w.cor / w.qs), 1);
-  add(gPick("apt", used), null, 30, "Aptitude — 15 marks in each paper", 3);
-  if (new Date().getDay() === 0 && !used.has("weekly-test")){
-    const full = gOverall() >= .35;
+  const R = gRoadmap(d0), tag = R.icon + " " + R.name + ": ";
+  if (R.id === "taper") target = Math.min(target, 180);
+  if (R.test && !used.has("weekly-test")){
     used.add("weekly-test");
-    items.push({ k: "weekly-test", p: "BOTH", s: "Weekly test", t: full ? "Full-length mock + analysis" : "Topic test on this week's topics + analysis",
-                 type: "Test", min: full ? 180 : 120, why: "Sunday — measure, don't guess", pri: 1 });
+    const full = R.test >= 180;
+    items.push({ k: "weekly-test", p: "BOTH", s: R.id === "mock" ? "Mock" : "Test",
+                 t: full ? "Full-length mock (3 h, exam conditions) + analysis" : "Subject test on this week's topics + analysis",
+                 type: "Test", min: R.test, why: tag + (R.id === "mock" ? "mock day" : "test day — measure, don't guess"), pri: 1 });
   }
+  gDue().slice(0, R.id === "cover" ? 4 : 6).forEach(t => add(t, "Revise", 25, t.next < d0 ? "Overdue " + gDaysBetween(t.next, d0) + "d" : "Revision due", 1));
+  const weakest = () => G.syl.filter(t => t.qs >= 5 && !used.has(gKey(t)) && t.cor / t.qs < 0.7).sort((a, b) => a.cor / a.qs - b.cor / b.qs)[0];
+  if (R.id === "cover"){
+    // block length follows the pace the roadmap needs: more topics left → shorter, more blocks
+    const n = Math.max(3, Math.min(6, R.perDay)), L = Math.max(45, Math.min(150, Math.round(target * 0.75 / n / 5) * 5));
+    const order = ["math", "cs", "da", "cs", "math", "da"];
+    for (let i = 0; i < n; i++) add(gPick(order[i], used), null, L, tag + (order[i] === "math" ? "maths" : order[i].toUpperCase()) + " — " + n + " topics/day to finish by " + R.phaseEnd.slice(5), i < 3 ? 1 : 2);
+    const w = weakest(); if (w) add(w, "Practice", 60, "Weak spot " + gPct(w.cor / w.qs), 1);
+  } else if (R.id === "drill" || R.id === "mock"){
+    const prac = G.syl.filter(t => t.pool !== "apt" && !used.has(gKey(t)) && ["Learning","Practising","Needs Improvement"].includes(t.status))
+      .sort((a, b) => (a.qs ? a.cor / a.qs : 0) - (b.qs ? b.cor / b.qs : 0));
+    const nP = R.id === "drill" ? 3 : 2;
+    prac.slice(0, nP).forEach(t => add(t, "Practice", 60, tag + "PYQs " + (t.qs ? gPct(t.cor / t.qs) : "first set"), 1));
+    for (const pool of ["math", "cs", "da"]){ const t = G.syl.find(x => x.pool === pool && x.status === "Not Started" && !used.has(gKey(x))); if (t) add(t, "Learn", 45, tag + "fast pass — not covered yet", 2); }
+  } else {
+    // taper: short recall passes on what you studied most and score worst on — no new topics
+    G.syl.filter(t => t.min > 0 && t.pool !== "apt" && !used.has(gKey(t)))
+      .sort((a, b) => (a.qs ? a.cor / a.qs : 1) - (b.qs ? b.cor / b.qs : 1)).slice(0, 4)
+      .forEach(t => add(t, "Revise", 35, tag + "formula sheet + 10 PYQs", 2));
+  }
+  if (R.id !== "taper") add(gPick("apt", used), null, 30, "Aptitude — 15 marks in each paper", 3);
   if (G.cal.day === d0){
     const free = gFreeMin(false), cap = Math.max(60, Math.round(free * 0.85 / 5) * 5) + (keep || []).reduce((s, it) => s + it.min, 0);
     if (cap < target){ target = cap; note = (note ? note + " " : "") + "Calendar: " + gH(free) + " free in your study window → mission sized to " + gH(target) + "."; }
@@ -262,16 +309,18 @@ function gBuildMission(keep){
   // fill toward target: PYQs on running topics, then a second maths block, then next topics
   let sum = items.reduce((s, it) => s + it.min, 0);
   const running = G.syl.filter(t => !used.has(gKey(t)) && ["Learning","Practising","Revision"].includes(t.status));
+  if (R.id === "taper") running.length = 0;        // taper: no new work, revision only
   while (sum < target - 40 && running.length){ const mm = Math.min(60, target - sum); if (add(running.shift(), "Practice", mm, "PYQ consolidation", 3)) sum += mm; }
-  for (const pool of ["math","cs","da"]){
+  for (const pool of (R.id === "taper" ? [] : ["math","cs","da"])){
     if (sum >= target - 40) break;
     const t = gPick(pool, used); if (!t) continue;
     const mm = Math.min(90, target - sum);
     if (add(t, gTypeFor(t), mm, pool === "math" ? "Second maths block" : "Next topic", 3)) sum += mm;
   }
-  if (sum > target){
-    const f = target / sum;
-    items.forEach(it => { if (!(keep || []).includes(it)) it.min = Math.max(20, Math.round(it.min * f / 5) * 5); });
+  if (sum > target){   // trim to target; a test / mock keeps its full exam length
+    const fixedMin = items.filter(it => it.type === "Test" || (keep || []).includes(it)).reduce((s, it) => s + it.min, 0);
+    const flex = sum - fixedMin, f = Math.max(0, target - fixedMin) / (flex || 1);
+    items.forEach(it => { if (it.type !== "Test" && !(keep || []).includes(it)) it.min = Math.max(20, Math.round(it.min * f / 5) * 5); });
   }
   return { date: d0, items, note, target: gTargetMin() };
 }
@@ -377,7 +426,7 @@ function gOrders(W){
 function gVisible(){ const el = $("#tab-gate"); return el && el.style.display !== "none"; }
 function gateRender(){
   if (!gVisible()) return;
-  gRenderHead(); gRenderChecklist(); gRenderMission(); gRenderCal(); gRenderOfficial(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
+  gRenderHead(); gRenderChecklist(); gRenderMission(); gRenderCal(); gRenderRoad(); gRenderOfficial(); gRenderSyl(); gRenderMocks(); gRenderWeek(); gFillSettings();
 }
 function gRenderHead(){
   const box = $("#g-head");
@@ -1002,6 +1051,29 @@ async function gApplyInfo(){
     msgs.forEach((t, i) => gNotify("info-" + (S.version || "") + "-" + i + "-" + t.length, "📢", t, "Applied automatically from the official GATE 2027 site."));
     gCacheSave();
   }catch(e){ setStatus("⚠ GATE update: " + e.message, true); }
+}
+function gRenderRoad(){
+  const box = $("#g-road"); if (!box) return;
+  if (!G.loaded){ box.innerHTML = '<div class="note">Your roadmap appears once AIR 1 data loads.</div>'; return; }
+  const R = gRoadmap(), d0 = todayStr(), pill = $("#g-rpill");
+  if (pill){ pill.textContent = R.icon + " " + R.name + " · " + R.daysInPhase + "d left"; }
+  let start = null;
+  const rows = G_PHASES.map((ph, i) => {
+    const end = gAddDays(ph.until, R.E), from = i ? gAddDays(G_PHASES[i - 1].until, R.E) : d0;
+    const cls = i < R.idx ? "past" : i === R.idx ? "on" : "";
+    return '<div class="ph ' + cls + '"><span class="nic">' + ph.icon + '</span><div><label>' + ph.name + ' · ' + (i ? from.slice(5) : "now") + ' → ' + end.slice(5) + '</label>' +
+      '<div class="gsub">' + gEsc(ph.goal) + '</div></div></div>';
+  }).join("");
+  let pace = "";
+  if (R.id === "cover"){
+    const need = R.pace, got = R.done7 / 7, ok = got >= need - 0.05;
+    pace = '<div class="gsub" style="margin-top:8px;font-size:12.5px"><b style="color:' + (ok ? "var(--green)" : "var(--pink)") + '">' + (ok ? "On pace" : "Behind pace") + '</b> — ' +
+      R.fresh + ' of ' + R.total + ' topics not started; ' + need.toFixed(1) + '/day needed to finish Cover by ' + R.phaseEnd.slice(5) +
+      '. Last 7 days: ' + got.toFixed(1) + '/day. Today\'s mission is sized to ' + Math.max(3, Math.min(6, R.perDay)) + ' new topics.</div>';
+  } else {
+    pace = '<div class="gsub" style="margin-top:8px;font-size:12.5px">' + R.left + ' days to your first paper (' + R.E.slice(5) + '). ' + (R.test ? "Today is a " + (R.test >= 180 ? "full mock" : "test") + " day." : "") + '</div>';
+  }
+  box.innerHTML = rows + pace + '<div class="note" style="margin-top:6px">Rebuilt every morning from your logs, so the plan tightens when you fall behind.</div>';
 }
 function gRenderOfficial(){
   const box = $("#g-off"); if (!box) return;

@@ -38,6 +38,13 @@
   .streak-badge.risk{opacity:.78; box-shadow:0 0 0 2px #141420 inset, 0 6px 18px rgba(124,196,255,.22)}
   .nrow{display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid rgba(255,255,255,.06)}
   .nrow:first-child{border-top:none}
+  .ph{display:flex; gap:10px; padding:8px 0; border-top:1px solid rgba(255,255,255,.06); opacity:.55}
+  .ph:first-of-type{border-top:none}
+  .ph.on{opacity:1}
+  .ph.on label{color:var(--green)}
+  .ph.past label{text-decoration:line-through}
+  .ph .nic{font-size:17px; width:22px; text-align:center; flex:none}
+  .ph label{font-size:13.5px; font-weight:700; display:block}
   .nrow .nic{font-size:18px; line-height:1.2; width:22px; text-align:center; flex:none}
   .nrow label{font-size:13.5px; font-weight:700; display:block}
   .nrow.new label::after{content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--green); margin-left:6px; vertical-align:middle}
@@ -345,6 +352,11 @@
         <h2><span>Today's Schedule</span> <span class="pill" id="g-cpill" style="cursor:pointer" onclick="gCalRefresh()">—</span></h2>
         <div id="g-cal"></div>
       </div>
+
+      <details class="card c-green" id="g-road-d">
+        <summary><h2 style="margin:0"><span>🗺️ Rank-1 roadmap</span></h2><span class="pill" id="g-rpill"></span></summary>
+        <div id="g-road"></div>
+      </details>
 
       <details class="card c-blue" id="g-syl-d" ontoggle="gateRender()">
         <summary><h2 style="margin:0"><span>Syllabus</span></h2><span class="pill" id="g-spill"></span></summary>
