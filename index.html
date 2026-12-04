@@ -113,6 +113,8 @@
     padding:11px 0 max(11px, env(safe-area-inset-bottom)); cursor:pointer}
   .tabbar button.on{color:var(--green)}
   .tabbar b{display:block; font-size:19px; margin-bottom:2px}
+  .tabbar a{flex:1; text-align:center; text-decoration:none; color:var(--mut2); font-size:12px; font-weight:700;
+    padding:11px 0 max(11px, env(safe-area-inset-bottom))}
   /* screens */
   .screen{display:none !important}
   .screen.active{display:block !important}
@@ -330,6 +332,7 @@
   <div class="in">
     <button id="tb-today" class="on" onclick="switchTab('today')"><b>☑︎</b>Today</button>
     <button id="tb-dash" onclick="switchTab('dash')"><b>📈</b>Dashboard</button>
+    <a id="tb-mentors" href="https://claude.ai/artifact/GB6Vbdv3CCKzgW19sGbwgG" target="_blank" rel="noopener"><b>📚</b>Mentors</a>
   </div>
 </nav>
 
